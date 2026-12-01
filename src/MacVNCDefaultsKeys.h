@@ -45,6 +45,9 @@ extern NSString * const MacVNCKeyClamshell;
  * has to make deliberately. See MacVNCPowerMgmt.h for what it holds and why it
  * is not the same thing as the session assertions. */
 extern NSString * const MacVNCKeyKeepDisplayAwake;
+/* OFF by default: a 2x panel costs four times the pixels, hence a doubled
+   canvas and doubled traffic. See macVNCDisplayInputsUseBackingPixels(). */
+extern NSString * const MacVNCKeyBackingPixels;
 
 extern NSString * const MacVNCBundleID;
 

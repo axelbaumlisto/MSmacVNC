@@ -538,7 +538,8 @@ if(BUILD_TESTING)
         src/NetworkAccess.c
         src/NetworkCIDR.c
         src/MacVNCImageProfile.c
-        src/MacVNCEncryptionPolicy.c)
+        src/MacVNCEncryptionPolicy.c
+        src/DisplayLayout.c)
     target_include_directories(test_startup_config PRIVATE src)
     target_link_libraries(test_startup_config
         LibVNCServer::vncserver

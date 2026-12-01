@@ -1,6 +1,7 @@
 #import "MacVNCStartupConfig.h"
 
 #include "MacVNCImageProfile.h"
+#include "DisplayLayout.h"
 #import "MacVNCDefaultsKeys.h"
 #import "MacVNCListenMode.h"
 #import "MacVNCPassword.h"
@@ -189,6 +190,13 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
         macVNCResolveEncryptionPolicy(defaults, environment, &error);
 
     _viewOnly = (rfbBool)[defaults boolForKey:MacVNCKeyViewOnly];
+    /* Applied here, before any display is enumerated: the setting decides what
+       every later enumeration and every capture stream is sized from. */
+    NSString *backingPixels = environment[@"MACVNC_BACKING_PIXELS"];
+    bool useBackingPixels = backingPixels.length > 0
+        ? backingPixels.boolValue
+        : [defaults boolForKey:MacVNCKeyBackingPixels];
+    macVNCSetDisplayInputsUseBackingPixels(useBackingPixels);
     _displayNumber = (int)[defaults integerForKey:MacVNCKeyDisplay];
     NSString *displayOverride = environment[@"MACVNC_DISPLAY"];
     if (displayOverride.length > 0)

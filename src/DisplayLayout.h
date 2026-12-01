@@ -12,6 +12,10 @@ typedef struct {
     double logicalY;
     double logicalWidth;
     double logicalHeight;
+    /* The size this display is CAPTURED at, and therefore its size on the
+       canvas. Filled from CGDisplayPixelsWide() (points) or from the display
+       mode's backing pixels, depending on the desk-wide setting - see
+       macVNCDisplayInputsUseBackingPixels() for what that choice costs. */
     int pixelWidth;
     int pixelHeight;
 } MacVNCDisplayInput;
@@ -53,6 +57,26 @@ typedef struct {
     const MacVNCDirtyRect *rects;
     size_t count;
 } MacVNCDirtyHint;
+
+/*
+ * Capture each display at its BACKING pixels instead of the points
+ * CoreGraphics reports for it, i.e. a 2x Retina panel contributes 3420x2224
+ * rather than 1710x1112.
+ *
+ * OFF by default, and the reason is measured rather than aesthetic: a 2x
+ * panel contributes four times the pixels, so the canvas on the desk this was
+ * tried on went from 5552x2715 (60 MB per full frame) to 7260x4384 (127 MB).
+ * Over a LAN the sharper picture is worth it; over an SSH tunnel or a plain
+ * WAN link the same change is a 2x slowdown on everything, including idle
+ * scrolling. The caption a viewer reads is drawn from the panels' own pixels
+ * either way - only sub-pixel detail differs.
+ *
+ * When OFF every display is described in points, which for a mixed-scale desk
+ * means the coarser display keeps a FAITHFUL 1:1 picture and the Retina one is
+ * a 2x downscale of what the panel renders.
+ */
+bool macVNCDisplayInputsUseBackingPixels(void);
+void macVNCSetDisplayInputsUseBackingPixels(bool useBackingPixels);
 
 bool macVNCBuildDisplayLayout(const MacVNCDisplayInput *inputs,
                               size_t count,

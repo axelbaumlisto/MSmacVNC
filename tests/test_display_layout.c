@@ -132,6 +132,32 @@ int main(void)
     MacVNCDisplayInput tooLarge[] = {{1, 0, 0, 70000, 100, 70000, 100}};
     assert(!macVNCBuildDisplayLayout(tooLarge, 1, &layout));
 
+    /* The backing-pixel switch is a visible, desk-wide policy, not decoration:
+       with it OFF a 2x panel is described in points (what the desk laid out on
+       a 5552x2715 canvas for years), with it ON the same panel contributes
+       four times the pixels and the canvas grows to match. Both directions are
+       asserted, because a switch that only ever turns on is a switch nobody
+       proved off. */
+    MacVNCDisplayInput panel2x[] = {
+        {1, 0, 0, 1710, 1112, 1710, 1112},
+    };
+    MacVNCDisplayLayout pointsOnly;
+    assert(macVNCBuildDisplayLayout(panel2x, 1, &pointsOnly));
+    assert(pointsOnly.width == 1712); /* 1710 rounded up to a multiple of 4 */
+    assert(pointsOnly.height == 1112);
+
+    macVNCSetDisplayInputsUseBackingPixels(true);
+    assert(macVNCDisplayInputsUseBackingPixels());
+    MacVNCDisplayInput panel2xBacking[] = {
+        {1, 0, 0, 1710, 1112, 3420, 2224},
+    };
+    MacVNCDisplayLayout backingOnly;
+    assert(macVNCBuildDisplayLayout(panel2xBacking, 1, &backingOnly));
+    assert(backingOnly.width == 3420);
+    assert(backingOnly.height == 2224);
+    macVNCSetDisplayInputsUseBackingPixels(false);
+    assert(!macVNCDisplayInputsUseBackingPixels());
+
     /* --- macVNCDisplayLayoutsEqual --- */
 
     MacVNCDisplayLayout twoA, twoB;
