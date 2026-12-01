@@ -129,6 +129,7 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
     MacVNCImageProfile _imageProfile;
     MacVNCEncryptionPolicy _encryptionPolicy;
     BOOL _viewOnly;
+    rfbBool _captureBackingPixels;
     int _displayNumber;
     BOOL _policyOK;
 }
@@ -190,13 +191,13 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
         macVNCResolveEncryptionPolicy(defaults, environment, &error);
 
     _viewOnly = (rfbBool)[defaults boolForKey:MacVNCKeyViewOnly];
-    /* Applied here, before any display is enumerated: the setting decides what
-       every later enumeration and every capture stream is sized from. */
+    /* An environment override exists because the same question ("is this
+       slowdown real?") gets asked from a shell, and rebuilding to answer it is
+       no answer. */
     NSString *backingPixels = environment[@"MACVNC_BACKING_PIXELS"];
-    bool useBackingPixels = backingPixels.length > 0
-        ? backingPixels.boolValue
-        : [defaults boolForKey:MacVNCKeyBackingPixels];
-    macVNCSetDisplayInputsUseBackingPixels(useBackingPixels);
+    _captureBackingPixels = backingPixels.length > 0
+        ? (rfbBool)backingPixels.boolValue
+        : (rfbBool)[defaults boolForKey:MacVNCKeyBackingPixels];
     _displayNumber = (int)[defaults integerForKey:MacVNCKeyDisplay];
     NSString *displayOverride = environment[@"MACVNC_DISPLAY"];
     if (displayOverride.length > 0)
@@ -254,6 +255,7 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
     config->encryptionPolicy = _encryptionPolicy;
     config->viewOnly = _viewOnly;
     config->displayNumber = _displayNumber;
+    config->captureBackingPixels = _captureBackingPixels;
     config->listenAddress = _resolvedPolicy.bindAddress;
     config->allowedClients = _resolvedPolicy.allowedClients;
     config->clientAccessMode = _resolvedPolicy.accessMode;

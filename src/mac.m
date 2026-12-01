@@ -91,6 +91,8 @@ static void *frameBufferOne;
  * by vncServerStart() from the caller's MacVNCServerConfig. */
 static rfbBool viewOnly = FALSE;
 static int displayNumber = -1;               /* -2 all, -1 primary, >=0 one. */
+/* Adopted from MacVNCServerConfig at every start, like displayNumber above. */
+static bool captureBackingPixels = false;
 /* The concrete display a `displayNumber >= 0` selection has pinned to, once
    resolved by position for the first time in a server run - owned by
    MacVNCLayoutRegistry now (see its header for the full reasoning); reset to
@@ -304,7 +306,7 @@ readOnlineDisplays(uint32_t *out, size_t capacity)
  * ARCHITECTURE.md § CaptureLiveness (FIX-E) for the bug this fixed. */
 static rfbBool
 collectDisplayInputs(MacVNCDisplayInput *displays, size_t *count, int *primaryIndex,
-                     bool logEnumeration)
+                     bool logEnumeration, bool captureBackingPixels)
 {
   CGDirectDisplayID ids[MACVNC_MAX_DISPLAYS];
   CGDisplayCount reported = 0;
@@ -329,11 +331,10 @@ collectDisplayInputs(MacVNCDisplayInput *displays, size_t *count, int *primaryIn
       CGRect bounds = CGDisplayBounds(ids[i]);
       int pixelWidth = (int)CGDisplayPixelsWide(ids[i]);
       int pixelHeight = (int)CGDisplayPixelsHigh(ids[i]);
-      /* Backing pixels only when asked for, and the ask is a measurable
-         trade rather than a bug fix: a 2x panel then contributes four times
-         the pixels, which doubles the composited frame. See
-         macVNCDisplayInputsUseBackingPixels(). */
-      CGDisplayModeRef mode = macVNCDisplayInputsUseBackingPixels()
+      /* Backing pixels only when the run was configured for them: a 2x panel
+         then contributes four times the pixels, so the canvas and every full
+         frame grow to match. The caller decides; this function never guesses. */
+      CGDisplayModeRef mode = captureBackingPixels
           ? CGDisplayCopyDisplayMode(ids[i]) : NULL;
       if (mode) {
           size_t modePixelWidth = CGDisplayModeGetPixelWidth(mode);
@@ -410,7 +411,8 @@ readAttachedDisplays(MacVNCDisplayInput *displays, size_t *count, int *primaryIn
              "part of this session\n", missing[i]);
 
   /* Startup: always a real resolution, never a probe - log every display. */
-  return collectDisplayInputs(displays, count, primaryIndex, true);
+  return collectDisplayInputs(displays, count, primaryIndex, true,
+                              captureBackingPixels);
 }
 
 /* Apply the configured selection to an already-read attached-display list
@@ -537,7 +539,8 @@ resolveDeskLayoutWithoutWaking(MacVNCDisplayLayout *layout, bool logEnumeration)
   size_t attachedCount = 0;
   int primaryIndex = -1;
 
-  if (!collectDisplayInputs(attached, &attachedCount, &primaryIndex, logEnumeration))
+  if (!collectDisplayInputs(attached, &attachedCount, &primaryIndex, logEnumeration,
+                            captureBackingPixels))
       return FALSE;
   return applySelectionAndBuildLayout(attached, attachedCount, primaryIndex, layout);
 }
@@ -1868,6 +1871,7 @@ vncServerStartWithResult(const MacVNCServerConfig *config)
 
     /* Adopt the immutable configuration into the server's private state. */
     viewOnly = config->viewOnly;
+    captureBackingPixels = config->captureBackingPixels;
     displayNumber = config->displayNumber;
     macVNCLayoutRegistryResetPin(); /* fresh run: re-pin from position on first resolve */
     macVNCClientAccessMode = config->clientAccessMode;

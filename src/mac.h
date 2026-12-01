@@ -26,6 +26,11 @@ typedef struct {
     MacVNCEncryptionPolicy encryptionPolicy;  /* Validated capture rate for every display. */
     rfbBool viewOnly;            /* TRUE = accept clients but ignore input. */
     int displayNumber;           /* -2 = all displays, -1 = primary, >=0 = one. */
+    /* Capture each display at its backing pixels rather than the points
+       CoreGraphics reports. A 2x panel then contributes four times the pixels,
+       which doubles the canvas and every full frame - see ARCHITECTURE.md.
+       OFF gives the picture the point grid always gave. */
+    rfbBool captureBackingPixels;
     const char *listenAddress;   /* IPv4 bind address; NULL/empty = all. */
     const char *allowedClients;  /* IPv4/CIDR allowlist; meaning per access mode. */
     MacVNCClientAccessMode clientAccessMode;

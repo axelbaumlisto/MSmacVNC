@@ -62,8 +62,11 @@ Pure logic, each with a unit test wired into `ctest` (`.c` for C modules,
 `MacVNCStartFailure`, which are Foundation-only and free of AppKit):
 - **DisplayLayout** — build a non-overlapping composite layout; map a
   framebuffer point back to a global display coordinate; compare two layouts
-  The canvas is the desk IN PIXELS at the highest scale present: origins are
-  scaled by that factor, each display keeps its own native size. A mixed-DPI
+  The canvas is the desk at the highest scale present: origins are scaled by
+  that factor, each display keeps its own size. What "its own size" means is
+  the CALLER's choice - points (the picture the point grid always gave) or the
+  mode's backing pixels (four times the pixels for a 2x panel, and so four
+  times every full frame). See MacVNCServerConfig.captureBackingPixels. A mixed-DPI
   desk therefore leaves black gaps around its coarser displays - the price of
   an arrangement that still matches the system's, and of capturing a Retina
   panel at the resolution it actually has (it used to be described, and so

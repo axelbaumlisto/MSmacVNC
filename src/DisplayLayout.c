@@ -3,21 +3,6 @@
 #include <math.h>
 #include <string.h>
 
-/* Whether a display contributes its backing pixels to the canvas, or the
-   points CoreGraphics reports for it. See the header for the measurement
-   behind the default: four times the pixels is four times every frame. */
-static bool useBackingPixels = false;
-
-bool macVNCDisplayInputsUseBackingPixels(void)
-{
-    return useBackingPixels;
-}
-
-void macVNCSetDisplayInputsUseBackingPixels(bool enabled)
-{
-    useBackingPixels = enabled;
-}
-
 /* One axis of a placed display, named so compactAxis() can do its work once
    instead of twice. `horizontal` selects X/width, otherwise Y/height. */
 static int axisOrigin(const MacVNCDisplayGeometry *geometry, bool horizontal)
