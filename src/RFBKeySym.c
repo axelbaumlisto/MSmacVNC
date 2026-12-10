@@ -85,6 +85,32 @@ cyrillicLowerFor(uint16_t c, uint16_t *lower)
     return false;
 }
 
+/*
+ * The unapplied form of `c`, or 0 when this module does not know one.
+ *
+ * One implementation of "which key produces this character", consulted in a
+ * stated order, so a character that is BOTH a US upper-row symbol and a
+ * Cyrillic letter cannot be resolved by whichever test happened to run first.
+ * (No such character exists in Unicode today; the order is written down so
+ * that stays a fact about the data, not about the layout of this function.)
+ */
+static uint16_t
+unappliedFormFor(uint16_t c)
+{
+    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i)
+        if (kUSUpperRow[i].shifted == c)
+            return kUSUpperRow[i].unshifted;
+
+    if (isLatinUpper(c))
+        return (uint16_t)(c - 'A' + 'a');
+
+    uint16_t lower;
+    if (cyrillicLowerFor(c, &lower))
+        return lower;
+
+    return 0;
+}
+
 MacVNCKeyStroke
 macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
 {
@@ -92,25 +118,12 @@ macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
     stroke.character = unicodeChar;
     stroke.shiftFlag = shiftHeld;
 
-    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i) {
-        if (kUSUpperRow[i].shifted == unicodeChar) {
-            /* The client sent the already-shifted symbol: normalise to the
-               key, and Shift is needed whatever the current held state. */
-            stroke.character = kUSUpperRow[i].unshifted;
-            stroke.shiftFlag = true;
-            return stroke;
-        }
-    }
-
-    if (isLatinUpper(unicodeChar)) {
-        stroke.character = (uint16_t)(unicodeChar - 'A' + 'a');
-        stroke.shiftFlag = true;
-        return stroke;
-    }
-
-    uint16_t lower;
-    if (cyrillicLowerFor(unicodeChar, &lower)) {
-        stroke.character = lower;
+    uint16_t unapplied = unappliedFormFor(unicodeChar);
+    if (unapplied) {
+        /* The client sent a character Shift produces: normalise to the key,
+           and the modifier becomes a flag whatever the held state happens to
+           be - that is what collapses both client encodings of one press. */
+        stroke.character = unapplied;
         stroke.shiftFlag = true;
     }
     return stroke;

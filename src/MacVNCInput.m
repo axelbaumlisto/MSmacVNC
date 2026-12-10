@@ -261,6 +261,21 @@ keyboardRefreshIfLayoutChangedLocked(void)
 }
 
 /*
+ * Which character map a given modifier state is answered from.
+ *
+ * The one place that knows the maps exist as a set. Callers used to restate
+ * the level3/shift matrix inline, which put the map layout in the input path
+ * and made a fourth map a change in two files.
+ */
+static CFMutableDictionaryRef
+currentCharKeyMap(bool shiftFlag)
+{
+    if (!keyboardModifierState.level3)
+        return charKeyMap;
+    return shiftFlag ? charShiftAltGrKeyMap : charAltGrKeyMap;
+}
+
+/*
  * The keycode a character map yields for the CURRENT modifier state, or
  * (CGKeyCode)-1 when the map cannot spell it.
  *
@@ -274,10 +289,7 @@ static CGKeyCode
 keyCodeForCharacter(uint16_t character, bool shiftHeld, MacVNCKeyStroke *strokeOut)
 {
     MacVNCKeyStroke stroke = macVNCKeyStrokeFor(character, shiftHeld);
-    bool level3 = keyboardModifierState.level3;
-    CFMutableDictionaryRef keyMap = charKeyMap;
-    if (level3 && !stroke.shiftFlag) keyMap = charAltGrKeyMap;
-    if (level3 && stroke.shiftFlag) keyMap = charShiftAltGrKeyMap;
+    CFMutableDictionaryRef keyMap = currentCharKeyMap(stroke.shiftFlag);
 
     CFStringRef key = CFStringCreateWithCharacters(kCFAllocatorDefault,
                                                   &stroke.character, 1);
