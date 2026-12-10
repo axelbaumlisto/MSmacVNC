@@ -86,29 +86,34 @@ cyrillicLowerFor(uint16_t c, uint16_t *lower)
 }
 
 /*
- * The unapplied form of `c`, or 0 when this module does not know one.
+ * The unapplied form of `c`, or false when this module does not know one.
  *
  * One implementation of "which key produces this character", consulted in a
  * stated order, so a character that is BOTH a US upper-row symbol and a
  * Cyrillic letter cannot be resolved by whichever test happened to run first.
  * (No such character exists in Unicode today; the order is written down so
  * that stays a fact about the data, not about the layout of this function.)
+ *
+ * bool + out-parameter rather than a U+0000 sentinel: NUL is a real code point,
+ * and this file's siblings (macVNCParseIPv4, macVNCParseCIDR) answer the same
+ * shape of question the same way.
  */
-static uint16_t
-unappliedFormFor(uint16_t c)
+static bool
+unappliedFormFor(uint16_t c, uint16_t *unapplied)
 {
-    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i)
-        if (kUSUpperRow[i].shifted == c)
-            return kUSUpperRow[i].unshifted;
+    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i) {
+        if (kUSUpperRow[i].shifted == c) {
+            *unapplied = kUSUpperRow[i].unshifted;
+            return true;
+        }
+    }
 
-    if (isLatinUpper(c))
-        return (uint16_t)(c - 'A' + 'a');
+    if (isLatinUpper(c)) {
+        *unapplied = (uint16_t)(c - 'A' + 'a');
+        return true;
+    }
 
-    uint16_t lower;
-    if (cyrillicLowerFor(c, &lower))
-        return lower;
-
-    return 0;
+    return cyrillicLowerFor(c, unapplied);
 }
 
 MacVNCKeyStroke
@@ -118,8 +123,8 @@ macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
     stroke.character = unicodeChar;
     stroke.shiftFlag = shiftHeld;
 
-    uint16_t unapplied = unappliedFormFor(unicodeChar);
-    if (unapplied) {
+    uint16_t unapplied;
+    if (unappliedFormFor(unicodeChar, &unapplied)) {
         /* The client sent a character Shift produces: normalise to the key,
            and the modifier becomes a flag whatever the held state happens to
            be - that is what collapses both client encodings of one press. */

@@ -130,6 +130,17 @@ int main(void)
     k = macVNCKeyStrokeFor(0x0400, true);       /* Ѐ */
     assert(k.character == 0x0450);              /* ѐ */
 
+
+    /* U+0000 is a real code point, not "no answer": a NUL character must not
+       be mistaken for "this module knows nothing", which is why the lookup
+       answers with a bool and an out-parameter. */
+    k = macVNCKeyStrokeFor(0x0000, false);
+    assert(k.character == 0x0000);
+    assert(!k.shiftFlag);
+    k = macVNCKeyStrokeFor(0x0000, true);
+    assert(k.character == 0x0000);
+    assert(k.shiftFlag);
+
     /* Space and control characters are never shifted. */
     k = macVNCKeyStrokeFor(' ', true);
     assert(k.character == ' ');
