@@ -101,6 +101,35 @@ int main(void)
     assert(k.character == 0x0451);              /* ё */
     assert(k.shiftFlag);
 
+
+    /*
+     * Extended Cyrillic must NOT be guessed at.
+     *
+     * A range test over 0x0460-0x04FF ("looks Cyrillic, call it uppercase")
+     * marks LOWERCASE letters as needing Shift, because that block
+     * interleaves case with symbols and has no single stride. Found by
+     * asserting on both members of a pair rather than only the one the fix
+     * was written for.
+     */
+    k = macVNCKeyStrokeFor(0x0460, false);      /* Ѡ upper */
+    assert(k.shiftFlag == false);               /* not handled: no stride */
+    k = macVNCKeyStrokeFor(0x0461, false);      /* ѡ lower */
+    assert(k.shiftFlag == false);               /* was wrongly true */
+    assert(k.character == 0x0461);
+    k = macVNCKeyStrokeFor(0x047E, false);      /* Ѿ upper */
+    assert(k.shiftFlag == false);
+    k = macVNCKeyStrokeFor(0x047F, false);      /* ѿ lower */
+    assert(k.shiftFlag == false);               /* was wrongly true */
+    assert(k.character == 0x047F);
+
+    /* The two blocks with real arithmetic DO normalise. */
+    k = macVNCKeyStrokeFor(0x0401, true);       /* Ё */
+    assert(k.character == 0x0451);              /* ё */
+    k = macVNCKeyStrokeFor(0x0410, true);       /* А */
+    assert(k.character == 0x0430);              /* а */
+    k = macVNCKeyStrokeFor(0x0400, true);       /* Ѐ */
+    assert(k.character == 0x0450);              /* ѐ */
+
     /* Space and control characters are never shifted. */
     k = macVNCKeyStrokeFor(' ', true);
     assert(k.character == ' ');

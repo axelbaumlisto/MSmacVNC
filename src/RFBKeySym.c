@@ -61,25 +61,28 @@ isLatinUpper(uint16_t c)
     return c >= 'A' && c <= 'Z';
 }
 
-static bool
-isLatinLower(uint16_t c)
-{
-    return c >= 'a' && c <= 'z';
-}
-
 /*
- * Cyrillic uppercase, spelled as ranges rather than as a lookup: Ѐ..ӿ is one
- * contiguous block in Unicode, and the layouts this project cares about keep
- * the case pairing intact across it (the legacy X11 keysyms the mobile clients
- * send are already mapped by macVNCUnicodeForRFBKeySym above).
+ * Cyrillic uppercase -> lowercase, for the two contiguous blocks whose
+ * arithmetic actually holds: А-Я pair with а-я (+0x20), and Ѐ-Џ with ѐ-џ
+ * (+0x50, which covers Ё->ё too).
+ *
+ * Extended Cyrillic (0x0460-0x04FF) is deliberately NOT guessed at. That
+ * range interleaves upper and lower case with symbols and has no single
+ * stride, so a range test there marks lowercase letters as needing Shift -
+ * the bug this function's shape exists to avoid, not to reintroduce.
  */
 static bool
-isCyrillicUpper(uint16_t c)
+cyrillicLowerFor(uint16_t c, uint16_t *lower)
 {
-    return (c >= 0x0410U && c <= 0x042fU)  /* А-Я */
-        || (c >= 0x0400U && c <= 0x040fU)  /* Ѐ-Џ */
-        || c == 0x0401U                    /* Ё */
-        || (c >= 0x0460U && c <= 0x04ffU); /* historic/extended */
+    if (c >= 0x0410U && c <= 0x042fU) {  /* А-Я */
+        *lower = (uint16_t)(c + 0x20U);
+        return true;
+    }
+    if (c >= 0x0400U && c <= 0x040fU) {  /* Ѐ-Џ, and Ё */
+        *lower = (uint16_t)(c + 0x50U);
+        return true;
+    }
+    return false;
 }
 
 MacVNCKeyStroke
@@ -105,22 +108,10 @@ macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
         return stroke;
     }
 
-    if (isCyrillicUpper(unicodeChar)) {
-        /* А-Я pair with а-я; Ё with ё; Ѐ-Џ with ѐ-џ. */
-        if (unicodeChar == 0x0401U)
-            stroke.character = 0x0451U;
-        else if (unicodeChar >= 0x0410U && unicodeChar <= 0x042fU)
-            stroke.character = (uint16_t)(unicodeChar + 0x20U);
-        else if (unicodeChar >= 0x0400U && unicodeChar <= 0x040fU)
-            stroke.character = (uint16_t)(unicodeChar + 0x50U);
-        else
-            stroke.character = unicodeChar; /* no case pairing we can trust */
+    uint16_t lower;
+    if (cyrillicLowerFor(unicodeChar, &lower)) {
+        stroke.character = lower;
         stroke.shiftFlag = true;
-        return stroke;
     }
-
-    if (isLatinLower(unicodeChar))
-        return stroke;
-
     return stroke;
 }
