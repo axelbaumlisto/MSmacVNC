@@ -28,5 +28,86 @@ int main(void)
     assert(macVNCUnicodeForRFBKeySym(0x0100044fU) == 0x044fU);
     assert(macVNCUnicodeForRFBKeySym('A') == 'A');
     assert(macVNCUnicodeForRFBKeySym(0x0101f600U) == 0U); /* non-BMP unsupported */
+
+    /*
+     * Shift + lowercase keysym.
+     *
+     * RFB clients send the keysym of the KEY, not of the result: a real
+     * press of Shift+J arrives as "Shift down, keysym 0x6A ('j'), Shift up".
+     * The server must turn that into a keystroke for the 'j' KEYCODE carrying
+     * the Shift flag - not into text.
+     *
+     * The fix rests on one normalisation: whatever a client sends, the
+     * character handed to the keyboard map is always in its UNAPPLIED form,
+     * and the modifier becomes a flag on the event. Both encodings of
+     * "Shift held + the J key" therefore collapse onto the same lookup.
+     */
+    MacVNCKeyStroke k;
+
+    /* Shift held, lowercase keysym - what TigerVNC and RealVNC send. */
+    k = macVNCKeyStrokeFor('j', true);
+    assert(k.character == 'j');
+    assert(k.shiftFlag);
+
+    /* Shift held, UPPERCASE keysym - the client applied the modifier itself.
+       Must land on exactly the same stroke. */
+    k = macVNCKeyStrokeFor('J', true);
+    assert(k.character == 'j');
+    assert(k.shiftFlag);
+
+    /* No Shift held, uppercase keysym: still the shifted key. */
+    k = macVNCKeyStrokeFor('J', false);
+    assert(k.character == 'j');
+    assert(k.shiftFlag);
+
+    /* No Shift held, lowercase keysym: plain. */
+    k = macVNCKeyStrokeFor('j', false);
+    assert(k.character == 'j');
+    assert(!k.shiftFlag);
+
+    /* Upper-row symbols normalise to the digit key, Shift still applied. */
+    k = macVNCKeyStrokeFor('!', true);
+    assert(k.character == '1');
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor('@', false);
+    assert(k.character == '2');
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor('_', true);
+    assert(k.character == '-');
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor('?', true);
+    assert(k.character == '/');
+    assert(k.shiftFlag);
+
+    /* Unshifted digits and punctuation pass through untouched. */
+    k = macVNCKeyStrokeFor('1', true);
+    assert(k.character == '1');
+    assert(k.shiftFlag);          /* Shift is held, so it is still applied */
+    k = macVNCKeyStrokeFor('1', false);
+    assert(k.character == '1');
+    assert(!k.shiftFlag);
+    k = macVNCKeyStrokeFor('-', false);
+    assert(k.character == '-');
+    assert(!k.shiftFlag);
+
+    /* Cyrillic: the Russian layout produces uppercase with Shift too. */
+    k = macVNCKeyStrokeFor(0x0419, true);       /* Й */
+    assert(k.character == 0x0439);              /* й */
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor(0x0439, true);       /* й */
+    assert(k.character == 0x0439);
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor(0x0401, true);       /* Ё */
+    assert(k.character == 0x0451);              /* ё */
+    assert(k.shiftFlag);
+
+    /* Space and control characters are never shifted. */
+    k = macVNCKeyStrokeFor(' ', true);
+    assert(k.character == ' ');
+    assert(k.shiftFlag);
+    k = macVNCKeyStrokeFor(' ', false);
+    assert(k.character == ' ');
+    assert(!k.shiftFlag);
+
     return 0;
 }

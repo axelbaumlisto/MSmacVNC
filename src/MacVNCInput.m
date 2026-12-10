@@ -40,9 +40,11 @@
  */
 static CGEventSourceRef eventSource;
 
-/* Character->keycode maps for the current layout: base, Shift, Alt-Gr, Shift+Alt-Gr. */
+/* Character->keycode maps for the current layout: base, Alt-Gr, Shift+Alt-Gr.
+   There is deliberately no Shift map: a keysym is normalised to its unapplied
+   form before lookup (macVNCKeyStrokeFor), and Shift becomes a flag on the
+   event, so the base map serves every client encoding of a shifted key. */
 static CFMutableDictionaryRef charKeyMap;
-static CFMutableDictionaryRef charShiftKeyMap;
 static CFMutableDictionaryRef charAltGrKeyMap;
 static CFMutableDictionaryRef charShiftAltGrKeyMap;
 
@@ -280,6 +282,14 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
     bool autoReleaseFn = macVNCShouldAutoReleaseFn(&keyboardModifierState, keySym, down);
     CGEventRef keyboardEvent = NULL;
 
+    /* A keystroke carries its own modifier flags below; only a genuine
+       unicode fallback must be posted bare, because it synthesizes text. */
+    bool unicodeFallback = false;
+    /* Flags for a synthesised keystroke. Normally just the held state, but a
+       normalised keysym can demand Shift the held state never had. */
+    CGEventFlags eventFlags = 0;
+    bool setEventFlags = false;
+
     if (keyCode != (CGKeyCode)-1) {
         keyboardEvent = CGEventCreateKeyboardEvent(eventSource, keyCode, down);
     } else {
@@ -291,15 +301,27 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
         size_t keyCodeFromDictionary;
         bool shift = (macVNCModifierMask(&keyboardModifierState) & MACVNC_MOD_SHIFT) != 0;
         bool level3 = keyboardModifierState.level3;
+        /* Normalise the client's keysym to its UNAPPLIED form first. Clients
+           disagree about whether a keysym names the KEY or the RESULT, and
+           asking the character map before settling that is what used to drop
+           Shift: 'j' was looked up in the Shift map, which only holds 'J'. */
+        MacVNCKeyStroke stroke = macVNCKeyStrokeFor(unicodeChar, shift);
+        unicodeChar = stroke.character;
         CFMutableDictionaryRef keyMap = charKeyMap;
-        if (shift && !level3) keyMap = charShiftKeyMap;
-        if (!shift && level3) keyMap = charAltGrKeyMap;
-        if (shift && level3) keyMap = charShiftAltGrKeyMap;
+        if (level3 && !stroke.shiftFlag) keyMap = charAltGrKeyMap;
+        if (level3 && stroke.shiftFlag) keyMap = charShiftAltGrKeyMap;
         CFStringRef character = CFStringCreateWithCharacters(kCFAllocatorDefault, &unicodeChar, 1);
         if (CFDictionaryGetValueIfPresent(keyMap, character,
                                           (const void **)&keyCodeFromDictionary)) {
             keyboardEvent = CGEventCreateKeyboardEvent(
                 eventSource, (CGKeyCode)keyCodeFromDictionary, down);
+            /* macOS derives the character from the event's flags, not from
+               the keycode, so a Shift the client expressed through the keysym
+               has to be re-expressed here. */
+            eventFlags = currentKeyboardFlags();
+            if (stroke.shiftFlag && !shift)
+                eventFlags |= kCGEventFlagMaskShift;
+            setEventFlags = true;
         } else {
             /* Unicode-string fallback: synthesizes TEXT, not a keystroke. A
                keystroke carries its modifiers; a unicode string with e.g.
@@ -309,14 +331,16 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
             keyboardEvent = CGEventCreateKeyboardEvent(eventSource, 0, down);
             if (keyboardEvent)
                 CGEventKeyboardSetUnicodeString(keyboardEvent, 1, &unicodeChar);
+            unicodeFallback = true;
         }
         CFRelease(character);
     }
 
     if (keyboardEvent) {
-        bool unicodeFallback = (keyCode == (CGKeyCode)-1);
         CGEventSetFlags(keyboardEvent,
-                        unicodeFallback ? 0 : currentKeyboardFlags());
+                        unicodeFallback ? 0
+                                        : (setEventFlags ? eventFlags
+                                                         : currentKeyboardFlags()));
         CGEventPost(kCGSessionEventTap, keyboardEvent);
         CFRelease(keyboardEvent);
     }
@@ -424,7 +448,6 @@ keyboardShutdownLocked(void)
 {
     CFMutableDictionaryRef *keyMaps[] = {
         &charKeyMap,
-        &charShiftKeyMap,
         &charAltGrKeyMap,
         &charShiftAltGrKeyMap,
     };
@@ -483,11 +506,10 @@ static rfbBool keyboardInit(void)
     printf("Found keyboard layout '%s'\n", layoutName);
 
     charKeyMap = CFDictionaryCreateMutable(kCFAllocatorDefault, keyCodeCount, &kCFCopyStringDictionaryKeyCallBacks, NULL);
-    charShiftKeyMap = CFDictionaryCreateMutable(kCFAllocatorDefault, keyCodeCount, &kCFCopyStringDictionaryKeyCallBacks, NULL);
     charAltGrKeyMap = CFDictionaryCreateMutable(kCFAllocatorDefault, keyCodeCount, &kCFCopyStringDictionaryKeyCallBacks, NULL);
     charShiftAltGrKeyMap = CFDictionaryCreateMutable(kCFAllocatorDefault, keyCodeCount, &kCFCopyStringDictionaryKeyCallBacks, NULL);
 
-    if(!charKeyMap || !charShiftKeyMap || !charAltGrKeyMap || !charShiftAltGrKeyMap) {
+    if(!charKeyMap || !charAltGrKeyMap || !charShiftAltGrKeyMap) {
 	fprintf(stderr, "Could not create keymaps\n");
         CFRelease(currentKeyboard);
 	return FALSE;
@@ -498,7 +520,7 @@ static rfbBool keyboardInit(void)
 	UInt32 deadKeyState = 0;
 	UniChar chars[4];
 	UniCharCount realLength;
-	UInt32 m, modifiers[] = {0, kCGEventFlagMaskShift, kCGEventFlagMaskAlternate, kCGEventFlagMaskShift|kCGEventFlagMaskAlternate};
+	UInt32 m, modifiers[] = {0, kCGEventFlagMaskAlternate, kCGEventFlagMaskShift|kCGEventFlagMaskAlternate};
 
 	/* do this for no modifier, shift and alt-gr applied */
 	for(m = 0; m < sizeof(modifiers) / sizeof(modifiers[0]); ++m) {
@@ -520,20 +542,26 @@ static rfbBool keyboardInit(void)
 	        continue;
 	    CFStringRef string = CFStringCreateWithCharacters(kCFAllocatorDefault, chars, 1);
 	    if(string) {
+		/* First producer wins. The unmodified pass runs before the AltGr
+		   ones, so without this an AltGr character sharing a key with a
+		   plain one would be replaced by it - and the AltGr map, which is
+		   consulted only for characters the base map lacks, would lose
+		   the very entry that sends it there. */
+		CFMutableDictionaryRef target = NULL;
 		switch(modifiers[m]) {
 		case 0:
-		    CFDictionaryAddValue(charKeyMap, string, (const void *)i);
-		    break;
-		case kCGEventFlagMaskShift:
-		    CFDictionaryAddValue(charShiftKeyMap, string, (const void *)i);
+		    target = charKeyMap;
 		    break;
 		case kCGEventFlagMaskAlternate:
-		    CFDictionaryAddValue(charAltGrKeyMap, string, (const void *)i);
+		    target = charAltGrKeyMap;
 		    break;
 		case kCGEventFlagMaskShift|kCGEventFlagMaskAlternate:
-		    CFDictionaryAddValue(charShiftAltGrKeyMap, string, (const void *)i);
+		    target = charShiftAltGrKeyMap;
 		    break;
 		}
+		if (target &&
+		    !CFDictionaryContainsKey(target, string))
+		    CFDictionaryAddValue(target, string, (const void *)i);
 
 		CFRelease(string);
 	    }
