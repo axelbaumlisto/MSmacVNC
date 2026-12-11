@@ -32,9 +32,8 @@ macVNCUnicodeForRFBKeySym(uint32_t keySym)
 
 /*
  * The unshifted form of every key whose shifted form lives on the US upper
- * row. One table, index-aligned with the digits: the alternative is a switch
- * per symbol, and a second copy of the same pairing is exactly the kind of
- * duplication that drifts.
+ * row. One table of pairs, so the two halves cannot drift apart the way a
+ * switch per symbol would let them.
  *
  * Kept to the US layout on purpose. This is not "what does Shift+<char>
  * produce on the user's layout" - that question belongs to UCKeyTranslate and
@@ -51,9 +50,6 @@ static const struct {
     {'{', '['}, {'}', ']'}, {'|', '\\'}, {':', ';'}, {'"', '\''}, {'<', ','},
     {'>', '.'}, {'?', '/'}, {'~', '`'},
 };
-
-#define MACVNC_US_UPPER_ROW_COUNT \
-    (sizeof(kUSUpperRow) / sizeof(kUSUpperRow[0]))
 
 static bool
 isLatinUpper(uint16_t c)
@@ -101,7 +97,7 @@ cyrillicLowerFor(uint16_t c, uint16_t *lower)
 static bool
 unappliedFormFor(uint16_t c, uint16_t *unapplied)
 {
-    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i) {
+    for (size_t i = 0; i < sizeof(kUSUpperRow) / sizeof(kUSUpperRow[0]); ++i) {
         if (kUSUpperRow[i].shifted == c) {
             *unapplied = kUSUpperRow[i].unshifted;
             return true;
