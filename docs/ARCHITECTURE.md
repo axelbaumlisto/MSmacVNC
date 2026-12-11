@@ -52,11 +52,25 @@ Objective-C ScreenCaptureKit adapter.
 
 ### `RFBKeySym`
 
-Pure C input conversion module.
+Pure C input conversion and key-stroke planning module.
 
 - Converts RFB Unicode keysyms.
 - Converts legacy X11 Cyrillic keysyms used by mobile VNC clients.
 - Covers lower/upper Russian letters and `ё`/`Ё`.
+- Normalizes a keysym to its **unapplied** form against the Shift key's held
+  state: clients disagree about whether a keysym names the KEY (TigerVNC,
+  RealVNC send `Shift down, 0x6A, Shift up` for a capital J) or the RESULT
+  (keysym `0x4A`, sometimes with no Shift flag at all), and both must collapse
+  onto one stroke. The modifier becomes a flag on the synthesized event.
+- Plans which character map a stroke is looked up in and what flags the event
+  carries. These are two halves of one decision and are decided together, so
+  they cannot disagree — the failure that made Shift+lowercase-keysym type the
+  wrong character.
+- Knows the US upper row and two Cyrillic case blocks, and **refuses to guess**
+  at extended Cyrillic (`U+0460`–`U+04FF`), which interleaves case with symbols
+  and has no single stride: a range test there marks lowercase letters as
+  needing Shift. Other layouts (Greek, Arabic) are not normalized; their
+  shifted characters reach the modifier-blind unicode fallback instead.
 
 ### `KeyboardModifierState`
 

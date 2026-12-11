@@ -129,3 +129,29 @@ macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
     }
     return stroke;
 }
+
+MacVNCKeyPlan
+macVNCKeyPlanFor(MacVNCKeyStroke stroke, bool level3, bool primaryFound)
+{
+    (void)level3; /* which map is "primary" is the caller's business */
+    if (primaryFound)
+        return MACVNC_KEY_PLAN_BASE;
+    /* Only a character that needs Shift can live solely on a Shift level.
+       Without that flag, a miss means the layout cannot spell it at all. */
+    if (stroke.shiftFlag)
+        return MACVNC_KEY_PLAN_SHIFT;
+    return MACVNC_KEY_PLAN_FALLBACK;
+}
+
+uint32_t
+macVNCKeyPlanFlags(MacVNCKeyPlan plan,
+                   MacVNCKeyStroke stroke,
+                   bool shiftHeld,
+                   uint32_t heldFlags)
+{
+    if (plan == MACVNC_KEY_PLAN_FALLBACK)
+        return 0; /* TEXT, not a keystroke: flags would make it a shortcut */
+    if (stroke.shiftFlag && !shiftHeld)
+        return heldFlags | MACVNC_KEY_FLAG_SHIFT;
+    return heldFlags;
+}

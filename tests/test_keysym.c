@@ -141,6 +141,60 @@ int main(void)
     assert(k.character == 0x0000);
     assert(k.shiftFlag);
 
+
+    /*
+     * The map/flags seam.
+     *
+     * This is the half of the fix that lives in the input path, which cannot
+     * be unit-tested directly: it needs a CGEventSource and a window. The
+     * DECISION it makes is pure, though, so it is tested here - which is the
+     * only thing that keeps "which map answered" and "what flags the event
+     * carries" from drifting apart again.
+     */
+    MacVNCKeyPlan plan;
+
+    /* A character the base map could spell: base plan, flags untouched. */
+    plan = macVNCKeyPlanFor(macVNCKeyStrokeFor('j', true), false, true);
+    assert(plan == MACVNC_KEY_PLAN_BASE);
+    /* Shift is held, so the held flags already carry it - nothing added. */
+    assert(macVNCKeyPlanFlags(plan, macVNCKeyStrokeFor('j', true),
+                              true, MACVNC_KEY_FLAG_SHIFT)
+           == MACVNC_KEY_FLAG_SHIFT);
+    /* A client that expressed Shift through the keysym alone: the flag is
+       added for it even though Shift is not held. */
+    assert(macVNCKeyPlanFlags(plan, macVNCKeyStrokeFor('J', false),
+                              false, 0) == MACVNC_KEY_FLAG_SHIFT);
+    /* Unshifted character with no Shift held: no flag invented. */
+    assert(macVNCKeyPlanFlags(plan, macVNCKeyStrokeFor('j', false),
+                              false, 0) == 0);
+
+    /* Base map missed, but the character needs Shift: the Shift map is the
+       second chance, and the flag still goes on the event. AZERTY's '2'. */
+    plan = macVNCKeyPlanFor(macVNCKeyStrokeFor('2', true), false, false);
+    assert(plan == MACVNC_KEY_PLAN_SHIFT);
+    assert(macVNCKeyPlanFlags(plan, macVNCKeyStrokeFor('2', true),
+                              true, MACVNC_KEY_FLAG_SHIFT)
+           == MACVNC_KEY_FLAG_SHIFT);
+
+    /* Base map missed and the character does NOT need Shift: no second chance
+       exists, so the layout simply cannot spell it. */
+    plan = macVNCKeyPlanFor(macVNCKeyStrokeFor('j', false), false, false);
+    assert(plan == MACVNC_KEY_PLAN_FALLBACK);
+    /* Fallback synthesizes TEXT: any flag would turn it into a shortcut. */
+    assert(macVNCKeyPlanFlags(plan, macVNCKeyStrokeFor('j', false),
+                              true, 0xFFFFFFFFu) == 0);
+
+    /* Alt-Gr changes WHICH map is primary; it must not change the plan. */
+    assert(macVNCKeyPlanFor(macVNCKeyStrokeFor('j', true), true, true)
+           == MACVNC_KEY_PLAN_BASE);
+    assert(macVNCKeyPlanFor(macVNCKeyStrokeFor('2', true), true, false)
+           == MACVNC_KEY_PLAN_SHIFT);
+
+    /* The Shift bit must be the platform's, or every event carries the wrong
+       flag: 0x00020000 is kCGEventFlagMaskShift (asserted against the real
+       header in a compile-time check where CoreGraphics is available). */
+    assert(MACVNC_KEY_FLAG_SHIFT == 0x00020000u);
+
     /* Space and control characters are never shifted. */
     k = macVNCKeyStrokeFor(' ', true);
     assert(k.character == ' ');

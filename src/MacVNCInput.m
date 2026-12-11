@@ -252,11 +252,18 @@ void macVNCInputResetModifiers(void)
 }
 
 /*
-  Synthesize a keyboard event. This is not called on the main thread due to rfbRunEventLoop(..,..,TRUE), but it works.
-  We first look up the incoming keysym in the keymap for special keys (and save state of the shifting modifiers).
-  If the incoming keysym does not map to a special key, the char keymaps pertaining to the respective shifting modifier are used
-  in order to allow for keyboard combos with other modifiers.
-  As a last resort, the incoming keysym is simply used as a Unicode value. This way MacOS does not support any modifiers though.
+  Synthesize a keyboard event. This is not called on the main thread due to
+  rfbRunEventLoop(..,..,TRUE), but it works.
+
+  1. A keysym in the special-key table (arrows, Fn keys, keypad) posts that
+     keycode directly, carrying the currently held modifiers.
+  2. Otherwise the keysym becomes a character, is normalized to its unapplied
+     form (see RFBKeySym.h), and is looked up in the character maps - first the
+     base level, then the Shift level for characters that only exist there.
+     The modifier that the client expressed through the keysym alone becomes a
+     flag on the event, because macOS derives the character from the flags.
+  3. As a last resort the character is posted as TEXT with no flags at all:
+     modifiers on a unicode string read as a shortcut, not as a character.
 */
 /* Rebuild the char keymaps if the user has switched input source since they
    were built. Called with keyboardMutex held; compare-then-rebuild keeps the
@@ -360,21 +367,31 @@ lookupKeyCode(CFMutableDictionaryRef map, uint16_t character)
 }
 
 static CGKeyCode
-keyCodeForCharacter(uint16_t character, bool shiftHeld, MacVNCKeyStroke *strokeOut)
+keyCodeForCharacter(uint16_t character, bool shiftHeld,
+                    MacVNCKeyStroke *strokeOut, MacVNCKeyPlan *planOut)
 {
     MacVNCKeyStroke stroke = macVNCKeyStrokeFor(character, shiftHeld);
     bool level3 = keyboardModifierState.level3;
     CGKeyCode found =
         lookupKeyCode(primaryCharKeyMap(level3, stroke.shiftFlag),
                       stroke.character);
-    if (found == (CGKeyCode)-1 && stroke.shiftFlag)
+
+    /* The plan is decided from the PRIMARY outcome, so "which map answers" and
+       "what flags the event carries" are one decision, made once, in a pure
+       function a test can reach. */
+    MacVNCKeyPlan plan = macVNCKeyPlanFor(stroke, level3, found != (CGKeyCode)-1);
+
+    if (plan == MACVNC_KEY_PLAN_SHIFT)
         /* The shifted level of some key prints this character, but not on the
-           base level of that key (AZERTY '2'). Ask the Shift map, and keep the
-           flag so the posted event still carries Shift. */
+           base level of that key (AZERTY '2'). Ask the Shift map; the flag the
+           stroke carries still puts Shift on the posted event. */
         found = lookupKeyCode(secondaryCharKeyMap(level3), stroke.character);
 
-    if (strokeOut)
-        *strokeOut = stroke;
+    if (found == (CGKeyCode)-1)
+        plan = MACVNC_KEY_PLAN_FALLBACK;
+
+    if (strokeOut) *strokeOut = stroke;
+    if (planOut) *planOut = plan;
     return found;
 }
 
@@ -404,18 +421,19 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
         }
         bool shift = (macVNCModifierMask(&keyboardModifierState) & MACVNC_MOD_SHIFT) != 0;
         MacVNCKeyStroke stroke;
-        CGKeyCode mapped = keyCodeForCharacter(unicodeChar, shift, &stroke);
+        MacVNCKeyPlan plan;
+        CGKeyCode mapped = keyCodeForCharacter(unicodeChar, shift, &stroke, &plan);
 
-        if (mapped != (CGKeyCode)-1) {
+        if (plan != MACVNC_KEY_PLAN_FALLBACK) {
             keyboardEvent = CGEventCreateKeyboardEvent(eventSource, mapped, down);
             /* macOS derives the character from the event's flags, not from
                the keycode, so a Shift the client expressed through the keysym
-               has to be re-expressed here. */
-            CGEventFlags flags = currentKeyboardFlags();
-            if (stroke.shiftFlag && !shift)
-                flags |= kCGEventFlagMaskShift;
+               alone has to be re-expressed here. */
             if (keyboardEvent)
-                CGEventSetFlags(keyboardEvent, flags);
+                CGEventSetFlags(keyboardEvent,
+                                (CGEventFlags)macVNCKeyPlanFlags(
+                                    plan, stroke, shift,
+                                    (uint32_t)currentKeyboardFlags()));
         } else {
             /* Unicode-string fallback: synthesizes TEXT, not a keystroke. A
                keystroke carries its modifiers; a unicode string with e.g.
