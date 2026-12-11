@@ -25,7 +25,7 @@ set -euo pipefail
 SRC_APP="${1:?usage: bundle_and_sign.sh SOURCE_APP DEST_APP}"
 APP="${2:?usage: bundle_and_sign.sh SOURCE_APP DEST_APP}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IDENTITY="${MACVNC_SIGN_IDENTITY:-Developer ID Application: Aleksandr Prilipko (GZL949D756)}"
+. "$ROOT/packaging/signing_identity.sh"
 ENTITLEMENTS="${MACVNC_ENTITLEMENTS:-$ROOT/packaging/entitlements.plist}"
 FW="$APP/Contents/Frameworks"
 

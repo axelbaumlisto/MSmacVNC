@@ -12,16 +12,34 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IDENTITY="${MACVNC_SIGN_IDENTITY:-Developer ID Application: Aleksandr Prilipko (GZL949D756)}"
-NOTARY_PROFILE="${MACVNC_NOTARY_PROFILE:-notary-clipshot}"
-BUILD_DIR="$ROOT/build-release-arm64"
+. "$ROOT/packaging/signing_identity.sh"
+# No default: notarization needs a notarytool keychain profile that belongs to
+# THIS project. The old default named one from an unrelated project, so the
+# first submit failed with a profile-not-found error that read like an Apple
+# outage. Fail early with the command that creates it instead.
+NOTARY_PROFILE="${MACVNC_NOTARY_PROFILE:-}"
+BUILD_DIR="${MACVNC_BUILD_DIR:-$ROOT/build-release-arm64}"
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUILD_DIR/macVNC.app/Contents/Info.plist")"
 DIST_DIR="$ROOT/dist/release-$VERSION"
 STAGE="$(mktemp -d /tmp/macvnc-stage.XXXXXX)"
 DMGROOT="$(mktemp -d /tmp/macvnc-dmgroot.XXXXXX)"
+trap 'rm -rf "$STAGE" "$DMGROOT"' EXIT
 APP="$STAGE/macVNC.app"
 DMG="$DIST_DIR/macVNC-$VERSION-arm64.dmg"
+
+if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    cat >&2 <<'MSG'
+make_release: no usable notarization profile.
+
+Set MACVNC_NOTARY_PROFILE to an app-specific password stored with:
+
+    xcrun notarytool store-credentials <profile-name> \
+        --apple-id <your-apple-id> --team-id GZL949D756
+
+MSG
+    exit 1
+fi
 
 rm -rf "$DIST_DIR"; mkdir -p "$DIST_DIR"
 
