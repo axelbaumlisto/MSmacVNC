@@ -20,6 +20,29 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NOTARY_PROFILE="${MACVNC_NOTARY_PROFILE:-}"
 BUILD_DIR="${MACVNC_BUILD_DIR:-$ROOT/build-release-arm64}"
 
+# The notary guard comes FIRST: it does not depend on a build existing, and a
+# release run with no profile should say so rather than die inside PlistBuddy
+# on a clean tree.
+if [ -z "$NOTARY_PROFILE" ]; then
+    cat >&2 <<'MSG'
+make_release: MACVNC_NOTARY_PROFILE is not set.
+
+Notarization needs an app-specific password stored under a profile name:
+
+    xcrun notarytool store-credentials <profile-name> \
+        --apple-id <your-apple-id> --team-id GZL949D756
+
+then: MACVNC_NOTARY_PROFILE=<profile-name> make_release.sh
+MSG
+    exit 1
+fi
+
+if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo "make_release: no usable notarization profile named '$NOTARY_PROFILE'." >&2
+    echo "Create it with: xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <id> --team-id GZL949D756" >&2
+    exit 1
+fi
+
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$BUILD_DIR/macVNC.app/Contents/Info.plist")"
 DIST_DIR="$ROOT/dist/release-$VERSION"
 STAGE="$(mktemp -d /tmp/macvnc-stage.XXXXXX)"
@@ -27,19 +50,6 @@ DMGROOT="$(mktemp -d /tmp/macvnc-dmgroot.XXXXXX)"
 trap 'rm -rf "$STAGE" "$DMGROOT"' EXIT
 APP="$STAGE/macVNC.app"
 DMG="$DIST_DIR/macVNC-$VERSION-arm64.dmg"
-
-if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
-    cat >&2 <<'MSG'
-make_release: no usable notarization profile.
-
-Set MACVNC_NOTARY_PROFILE to an app-specific password stored with:
-
-    xcrun notarytool store-credentials <profile-name> \
-        --apple-id <your-apple-id> --team-id GZL949D756
-
-MSG
-    exit 1
-fi
 
 rm -rf "$DIST_DIR"; mkdir -p "$DIST_DIR"
 

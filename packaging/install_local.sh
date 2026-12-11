@@ -22,23 +22,36 @@ BACKUP_DIR="${MACVNC_BACKUP_DIR:-$HOME/.macvnc-backups}"
 STAGE="$(mktemp -d /tmp/macvnc-install.XXXXXX)"
 trap 'rm -rf "$STAGE"' EXIT
 
-# Signing needs the Developer ID private key, and codesign reports a locked
-# keychain as errSecInternalComponent - which reads like a broken identity
-# rather than "unlock your login keychain". Fail with the actual instruction.
-if ! security show-keychain-info "$HOME/Library/Keychains/login.keychain-db" >/dev/null 2>&1; then
-    cat >&2 <<'MSG'
-install_local: the login keychain is locked, so the Developer ID key cannot be used.
-Signing it would fail with errSecInternalComponent. Unlock it first:
-
-    security unlock-keychain ~/Library/Keychains/login.keychain-db
-
-(or unlock it in Keychain Access), then run this again.
-MSG
-    exit 1
-fi
+# The identity/keychain precondition lives in packaging/bundle_and_sign.sh:
+# it is a property of signing, and every signer (this script, make_release.sh,
+# the DMG step) must inherit it rather than restate it.
 
 cmake --build "$BUILD_DIR" -j"$(sysctl -n hw.ncpu)"
 "$ROOT/packaging/bundle_and_sign.sh" "$BUILD_DIR/macVNC.app" "$STAGE/macVNC.app"
+
+# Validate the STAGED bundle, before anything destructive happens: an ad-hoc
+# signature here would change the code identity and silently revoke the Screen
+# Recording grant on the next rebuild, and the previous install is still intact
+# at this point. `ditto` preserves the signature, so checking the stage is
+# equivalent to checking the destination.
+#
+# The match is a case over a captured string rather than `... | grep -q`: under
+# `set -o pipefail`, grep -q exiting early can SIGPIPE the producer, the 141
+# becomes the pipeline status, and the guard reads FALSE - failing open on
+# exactly the case it exists to catch.
+STAGED_SIG="$(codesign -dv --verbose=2 "$STAGE/macVNC.app" 2>&1 || true)"
+case "$STAGED_SIG" in
+    *"TeamIdentifier=not set"*)
+        echo "install_local: bundle_and_sign produced an ad-hoc signature; nothing was installed." >&2
+        echo "Set MACVNC_SIGN_IDENTITY to a Developer ID Application identity, and check it exists:" >&2
+        echo "    security find-identity -v -p codesigning" >&2
+        exit 1 ;;
+    *TeamIdentifier=*)
+        : ;;
+    *)
+        echo "install_local: cannot read the staged bundle's signature; nothing was installed." >&2
+        exit 1 ;;
+esac
 
 # Backups live in BACKUP_DIR, not $HOME: a macVNC.app under $HOME carries the
 # same CFBundleIdentifier as the installed one, and Spotlight/LaunchServices
@@ -55,20 +68,7 @@ pkill -f "$DEST/Contents/MacOS/macVNC" 2>/dev/null || true
 sleep 2
 rm -rf "$DEST"
 ditto "$STAGE/macVNC.app" "$DEST"
-# Report the identity, and FAIL if it is not a Developer ID one: an ad-hoc
-# signature here means the next rebuild changes the code identity and silently
-# revokes the Screen Recording grant, which is the whole failure this script
-# exists to prevent. Printed via a grep that is allowed to match nothing -
-# under `set -o pipefail` an unmatched grep would abort a completed install.
-codesign -dv --verbose=2 "$DEST" 2>&1 | grep -E 'Identifier|TeamIdentifier|Signature' || true
-# `TeamIdentifier=not set` is what an ad-hoc signature reports, so the test is
-# against that value - not merely against the key being present, which ad-hoc
-# output also satisfies.
-if codesign -dv --verbose=2 "$DEST" 2>&1 | grep -q 'TeamIdentifier=not set'; then
-    echo "install_local: $DEST is ad-hoc signed (no TeamIdentifier)." >&2
-    echo "Re-run packaging/bundle_and_sign.sh with a Developer ID identity." >&2
-    exit 1
-fi
+printf '%s\n' "$STAGED_SIG" | grep -E 'Identifier|TeamIdentifier' || true
 
 # One identity, one bundle. Every macVNC.app in a build directory or a backup
 # carries the same CFBundleIdentifier, and LaunchServices happily registers all

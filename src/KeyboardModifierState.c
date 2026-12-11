@@ -11,10 +11,10 @@
  * the server header here would drag the whole protocol library into a state
  * machine that is otherwise describable in one table.
  *
- * The cost is duplication, so it is bounded: these eight values are fixed by
- * X11 and have not changed since 1994. XK_FN is the one entry with no header
- * spelling at all, which is why it lives in the public header instead (see
- * KeyboardModifierState.h).
+ * The cost is duplication, so it is bounded: these nine values are fixed by
+ * X11 and have not changed since 1994. The Fn keysym is the one entry with no
+ * header spelling at all, which is why it lives in the public header instead
+ * (MACVNC_KEYSYM_FN in KeyboardModifierState.h).
  */
 #define XK_SHIFT_L 0xffe1U
 #define XK_SHIFT_R 0xffe2U

@@ -26,6 +26,28 @@ SRC_APP="${1:?usage: bundle_and_sign.sh SOURCE_APP DEST_APP}"
 APP="${2:?usage: bundle_and_sign.sh SOURCE_APP DEST_APP}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/packaging/signing_identity.sh"
+
+# Signing needs the Developer ID private key. codesign reports an unavailable
+# key as errSecInternalComponent, which reads like a broken certificate rather
+# than "unlock your keychain" - so fail here, where every signer inherits it,
+# and say what to do. `find-identity` needs no keychain path, so a non-default
+# keychain is probed correctly too.
+if ! security find-identity -v -p codesigning 2>/dev/null | grep -qF "$IDENTITY"; then
+    cat >&2 <<MSG
+bundle_and_sign: the signing identity is not available:
+
+    $IDENTITY
+
+Either it is not installed, or the keychain holding it is locked (the sign
+would fail with errSecInternalComponent). Check with:
+
+    security find-identity -v -p codesigning
+    security unlock-keychain ~/Library/Keychains/login.keychain-db
+
+Override the identity with MACVNC_SIGN_IDENTITY.
+MSG
+    exit 1
+fi
 ENTITLEMENTS="${MACVNC_ENTITLEMENTS:-$ROOT/packaging/entitlements.plist}"
 FW="$APP/Contents/Frameworks"
 
