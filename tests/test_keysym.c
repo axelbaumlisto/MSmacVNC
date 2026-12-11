@@ -4,6 +4,22 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Стабы для проверки инжекции: набор прописных задан явно, чтобы тест не
+   зависел от CoreFoundation и от версии Unicode. */
+static bool
+stubIsUppercase(uint16_t character)
+{
+    return character == 0x0391 || character == 0x03A9 ||
+           character == 0x0531 || character == 0x10A0;
+}
+
+static bool
+stubSaysNothingIsUppercase(uint16_t character)
+{
+    (void)character;
+    return false;
+}
+
 int main(void)
 {
     static const uint16_t lower[32] = {
@@ -194,6 +210,44 @@ int main(void)
        flag: 0x00020000 is kCGEventFlagMaskShift (asserted against the real
        header in a compile-time check where CoreGraphics is available). */
     assert(MACVNC_KEY_FLAG_SHIFT == 0x00020000u);
+
+
+    /*
+     * Scripts with no case arithmetic here: Greek, Armenian, Georgian.
+     *
+     * The module cannot map these to a key, but it CAN learn that they need
+     * Shift - through an injected classifier, so this file stays free of
+     * platform frameworks. Without one the old behaviour stands (documented,
+     * not accidental); with one the plan takes the Shift map instead of
+     * falling through to message-less text.
+     */
+    /* Без классификатора: Ω не нормализуется, Shift не выставлен. */
+    k = macVNCKeyStrokeFor(0x03A9, false);
+    assert(k.character == 0x03A9);
+    assert(!k.shiftFlag);
+
+    /* С классификатором: Shift выставлен, план уйдёт в Shift-карту. */
+    k = macVNCKeyStrokeForWithCase(0x03A9, false, stubIsUppercase);
+    assert(k.character == 0x03A9);   /* обратной пары у нас нет */
+    assert(k.shiftFlag);              /* но Shift теперь известен */
+    plan = macVNCKeyPlanFor(k, false, false);
+    assert(plan == MACVNC_KEY_PLAN_SHIFT);  /* второй шанс, а не fallback */
+
+    /* Строчная ω классификатором не признана -> обычный путь. */
+    k = macVNCKeyStrokeForWithCase(0x03C9, false, stubIsUppercase);
+    assert(!k.shiftFlag);
+    plan = macVNCKeyPlanFor(k, false, false);
+    assert(plan == MACVNC_KEY_PLAN_FALLBACK);
+
+    /* Армянская А тоже. */
+    k = macVNCKeyStrokeForWithCase(0x0531, false, stubIsUppercase);
+    assert(k.shiftFlag);
+
+    /* Классификатор не может изменить то, что модуль знает сам: латиница и
+       кириллица нормализуются по своим правилам, даже если стаб говорит "нет". */
+    k = macVNCKeyStrokeForWithCase('J', false, stubSaysNothingIsUppercase);
+    assert(k.character == 'j');
+    assert(k.shiftFlag);
 
     /* Space and control characters are never shifted. */
     k = macVNCKeyStrokeFor(' ', true);

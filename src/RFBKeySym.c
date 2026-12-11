@@ -113,7 +113,8 @@ unappliedFormFor(uint16_t c, uint16_t *unapplied)
 }
 
 MacVNCKeyStroke
-macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
+macVNCKeyStrokeForWithCase(uint16_t unicodeChar, bool shiftHeld,
+                           MacVNCUppercasePredicate uppercase)
 {
     MacVNCKeyStroke stroke;
     stroke.character = unicodeChar;
@@ -126,8 +127,24 @@ macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
            be - that is what collapses both client encodings of one press. */
         stroke.character = unapplied;
         stroke.shiftFlag = true;
+        return stroke;
     }
+
+    /* No case arithmetic here - Greek, Armenian, Georgian, Coptic, Latin
+       Extended. The classifier cannot tell us which key produces the
+       character, but it CAN tell us the character needs Shift, and that is
+       enough for the plan to take the Shift map instead of falling through to
+       message-less text. */
+    if (uppercase && uppercase(unicodeChar))
+        stroke.shiftFlag = true;
+
     return stroke;
+}
+
+MacVNCKeyStroke
+macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
+{
+    return macVNCKeyStrokeForWithCase(unicodeChar, shiftHeld, NULL);
 }
 
 MacVNCKeyPlan

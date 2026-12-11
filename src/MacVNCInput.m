@@ -350,6 +350,20 @@ secondaryCharKeyMap(bool level3)
  * question "which map" out of the event construction is what makes the input
  * path read as one decision at a time.
  */
+/*
+ * "Is this an uppercase letter", answered by CoreFoundation rather than by a
+ * table here: the scripts this module has no case arithmetic for (Greek,
+ * Armenian, Georgian, Coptic, Latin Extended) are exactly the ones a
+ * hand-written list would get wrong, and CFCharacterSet already knows them all.
+ */
+static bool
+coreFoundationSaysUppercase(uint16_t character)
+{
+    return CFCharacterSetIsLongCharacterMember(
+               CFCharacterSetGetPredefined(kCFCharacterSetUppercaseLetter),
+               character) != 0;
+}
+
 static CGKeyCode
 lookupKeyCode(CFMutableDictionaryRef map, uint16_t character)
 {
@@ -370,7 +384,8 @@ static CGKeyCode
 keyCodeForCharacter(uint16_t character, bool shiftHeld,
                     MacVNCKeyStroke *strokeOut, MacVNCKeyPlan *planOut)
 {
-    MacVNCKeyStroke stroke = macVNCKeyStrokeFor(character, shiftHeld);
+    MacVNCKeyStroke stroke = macVNCKeyStrokeForWithCase(
+        character, shiftHeld, coreFoundationSaysUppercase);
     bool level3 = keyboardModifierState.level3;
     CGKeyCode found =
         lookupKeyCode(primaryCharKeyMap(level3, stroke.shiftFlag),

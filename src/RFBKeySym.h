@@ -32,11 +32,33 @@ typedef struct {
 } MacVNCKeyStroke;
 
 /**
+ * Answers "is this code unit an uppercase letter", for code points the module
+ * has no table for.
+ *
+ * Injected rather than imported: this module is compiled and unit-tested with
+ * no platform framework on its search path, which is what lets a key-stroke
+ * decision be tested at all. The production caller passes CoreFoundation's
+ * uppercase-letter character set; a test passes a stub, or NULL to exercise
+ * the no-classifier path this module had before the hook existed.
+ */
+typedef bool (*MacVNCUppercasePredicate)(uint16_t unicodeChar);
+
+/**
  * Normalise `unicodeChar` against the Shift key's held state.
  *
  * Pure: no AppKit, no CGEventSource, no layout - the caller still owns the
  * decision of WHICH map to consult and how to post the result.
+ *
+ * `uppercase` (may be NULL) is consulted for scripts this module has no case
+ * arithmetic for, so that a client sending the already-shifted keysym of a
+ * GREEK or ARMENIAN letter still gets a Shift flag instead of message-less
+ * text. It cannot supply the unshifted form, so those characters take the
+ * Shift map rather than the base map - see macVNCKeyPlanFor.
  */
+MacVNCKeyStroke macVNCKeyStrokeForWithCase(uint16_t unicodeChar, bool shiftHeld,
+                                           MacVNCUppercasePredicate uppercase);
+
+/** As above, with no case classifier. */
 MacVNCKeyStroke macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld);
 
 /**
