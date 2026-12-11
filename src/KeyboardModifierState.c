@@ -2,6 +2,20 @@
 
 #include <string.h>
 
+/*
+ * The X11 keysyms this machine consumes, restated as literals on purpose.
+ *
+ * <rfb/keysym.h> is where they are canonically spelled, but this module is
+ * pure: it is compiled and unit-tested with no libvncserver on the include
+ * path (tests/test_keyboard_modifiers.c links only this file). Depending on
+ * the server header here would drag the whole protocol library into a state
+ * machine that is otherwise describable in one table.
+ *
+ * The cost is duplication, so it is bounded: these eight values are fixed by
+ * X11 and have not changed since 1994. XK_FN is the one entry with no header
+ * spelling at all, which is why it lives in the public header instead (see
+ * KeyboardModifierState.h).
+ */
 #define XK_SHIFT_L 0xffe1U
 #define XK_SHIFT_R 0xffe2U
 #define XK_CONTROL_L 0xffe3U
@@ -11,7 +25,6 @@
 #define XK_ALT_L 0xffe9U
 #define XK_ALT_R 0xffeaU
 #define XK_ISO_LEVEL3_SHIFT 0xfe03U
-#define XK_FN 0x1008ff2bU
 
 bool
 macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
@@ -29,7 +42,7 @@ macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
         case XK_ALT_L: state->altLeft = down; return true;
         case XK_ALT_R: state->altRight = down; return true;
         case XK_ISO_LEVEL3_SHIFT: state->level3 = down; return true;
-        case XK_FN: state->fn = down; return true;
+        case MACVNC_KEYSYM_FN: state->fn = down; return true;
         default: return false;
     }
 }

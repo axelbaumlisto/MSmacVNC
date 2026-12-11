@@ -57,8 +57,7 @@ static MacVNCKeyboardModifierState keyboardModifierState;
 static rfbScreenInfoPtr inputScreen;
 static const MacVNCDisplayLayout *inputLayout;
 
-/* Fn key: X keysym and the macOS virtual keycode (used in several places). */
-#define MACVNC_KEYSYM_FN   0x1008FF2BU
+/* Fn virtual keycode; the keysym itself comes from KeyboardModifierState.h. */
 #define MACVNC_KEYCODE_FN  63
 
 /* A table mapping special keys to keycodes. Static as these are layout-independent.

@@ -3,6 +3,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/*
+ * The one definition of the Fn keysym.
+ *
+ * It is not in rfb/keysym.h (XK_Fn does not exist there), so it has to live
+ * somewhere of its own - and it had ended up in two files under two names with
+ * two spellings of the same number. This header is where the modifier state
+ * machine that consumes it already lives, so both readers take it from here.
+ */
+#define MACVNC_KEYSYM_FN 0x1008ff2bU
+
 enum {
     MACVNC_MOD_SHIFT   = 1u << 0,
     MACVNC_MOD_CONTROL = 1u << 1,
