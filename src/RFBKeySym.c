@@ -1,5 +1,7 @@
 #include "RFBKeySym.h"
 
+#include <stddef.h>
+
 uint16_t
 macVNCUnicodeForRFBKeySym(uint32_t keySym)
 {
@@ -26,4 +28,108 @@ macVNCUnicodeForRFBKeySym(uint32_t keySym)
     if (keySym >= 0x06c0U && keySym <= 0x06dfU) return lower[keySym - 0x06c0U];
     if (keySym >= 0x06e0U && keySym <= 0x06ffU) return upper[keySym - 0x06e0U];
     return keySym <= 0xffffU ? (uint16_t)keySym : 0;
+}
+
+/*
+ * The unshifted form of every key whose shifted form lives on the US upper
+ * row. One table, index-aligned with the digits: the alternative is a switch
+ * per symbol, and a second copy of the same pairing is exactly the kind of
+ * duplication that drifts.
+ *
+ * Kept to the US layout on purpose. This is not "what does Shift+<char>
+ * produce on the user's layout" - that question belongs to UCKeyTranslate and
+ * to the maps built in MacVNCInput. It is only "did the client already apply
+ * Shift for me, and if so which key did it press", which RFB keysyms answer
+ * identically on every layout.
+ */
+static const struct {
+    uint16_t shifted;
+    uint16_t unshifted;
+} kUSUpperRow[] = {
+    {'!', '1'}, {'@', '2'}, {'#', '3'}, {'$', '4'}, {'%', '5'}, {'^', '6'},
+    {'&', '7'}, {'*', '8'}, {'(', '9'}, {')', '0'}, {'_', '-'}, {'+', '='},
+    {'{', '['}, {'}', ']'}, {'|', '\\'}, {':', ';'}, {'"', '\''}, {'<', ','},
+    {'>', '.'}, {'?', '/'}, {'~', '`'},
+};
+
+#define MACVNC_US_UPPER_ROW_COUNT \
+    (sizeof(kUSUpperRow) / sizeof(kUSUpperRow[0]))
+
+static bool
+isLatinUpper(uint16_t c)
+{
+    return c >= 'A' && c <= 'Z';
+}
+
+/*
+ * Cyrillic uppercase -> lowercase, for the two contiguous blocks whose
+ * arithmetic actually holds: А-Я pair with а-я (+0x20), and Ѐ-Џ with ѐ-џ
+ * (+0x50, which covers Ё->ё too).
+ *
+ * Extended Cyrillic (0x0460-0x04FF) is deliberately NOT guessed at. That
+ * range interleaves upper and lower case with symbols and has no single
+ * stride, so a range test there marks lowercase letters as needing Shift -
+ * the bug this function's shape exists to avoid, not to reintroduce.
+ */
+static bool
+cyrillicLowerFor(uint16_t c, uint16_t *lower)
+{
+    if (c >= 0x0410U && c <= 0x042fU) {  /* А-Я */
+        *lower = (uint16_t)(c + 0x20U);
+        return true;
+    }
+    if (c >= 0x0400U && c <= 0x040fU) {  /* Ѐ-Џ, and Ё */
+        *lower = (uint16_t)(c + 0x50U);
+        return true;
+    }
+    return false;
+}
+
+/*
+ * The unapplied form of `c`, or false when this module does not know one.
+ *
+ * One implementation of "which key produces this character", consulted in a
+ * stated order, so a character that is BOTH a US upper-row symbol and a
+ * Cyrillic letter cannot be resolved by whichever test happened to run first.
+ * (No such character exists in Unicode today; the order is written down so
+ * that stays a fact about the data, not about the layout of this function.)
+ *
+ * bool + out-parameter rather than a U+0000 sentinel: NUL is a real code point,
+ * and this file's siblings (macVNCParseIPv4, macVNCParseCIDR) answer the same
+ * shape of question the same way.
+ */
+static bool
+unappliedFormFor(uint16_t c, uint16_t *unapplied)
+{
+    for (size_t i = 0; i < MACVNC_US_UPPER_ROW_COUNT; ++i) {
+        if (kUSUpperRow[i].shifted == c) {
+            *unapplied = kUSUpperRow[i].unshifted;
+            return true;
+        }
+    }
+
+    if (isLatinUpper(c)) {
+        *unapplied = (uint16_t)(c - 'A' + 'a');
+        return true;
+    }
+
+    return cyrillicLowerFor(c, unapplied);
+}
+
+MacVNCKeyStroke
+macVNCKeyStrokeFor(uint16_t unicodeChar, bool shiftHeld)
+{
+    MacVNCKeyStroke stroke;
+    stroke.character = unicodeChar;
+    stroke.shiftFlag = shiftHeld;
+
+    uint16_t unapplied;
+    if (unappliedFormFor(unicodeChar, &unapplied)) {
+        /* The client sent a character Shift produces: normalise to the key,
+           and the modifier becomes a flag whatever the held state happens to
+           be - that is what collapses both client encodings of one press. */
+        stroke.character = unapplied;
+        stroke.shiftFlag = true;
+    }
+    return stroke;
 }
