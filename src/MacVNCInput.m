@@ -142,11 +142,31 @@ static const MacVNCSpecialKey specialKeyMap[] = {
 #define MACVNC_MAX_MODIFIER_KEYCODES 16
 
 /*
+ * The keycode specialKeyMap assigns to `sym`, or (CGKeyCode)-1.
+ *
+ * One lookup, so the two readers of this table - a key event and the modifier
+ * collector - cannot drift apart in how they consult it.
+ */
+static CGKeyCode
+specialKeyCodeFor(rfbKeySym sym)
+{
+    for (size_t i = 0; i < sizeof(specialKeyMap) / sizeof(specialKeyMap[0]); ++i)
+        if (specialKeyMap[i].sym == sym)
+            return specialKeyMap[i].code;
+    return (CGKeyCode)-1;
+}
+
+/*
  * The distinct keycodes of every modifier in specialKeyMap.
  *
  * De-duplicated: the table maps left and right variants to the SAME keycode
  * (Shift_L and Shift_R are both 56), so releasing per table row would post the
  * same key-up twice.
+ *
+ * Returns the true count even when it exceeds `capacity`, so a caller that
+ * sizes its buffer too small finds out instead of silently leaving a
+ * modifier held down - which affects the LOCAL user's own keyboard, the
+exact failure this collector exists to prevent.
  */
 static size_t macVNCInputCollectModifierKeycodes(unsigned short *out, size_t capacity)
 {
@@ -159,10 +179,13 @@ static size_t macVNCInputCollectModifierKeycodes(unsigned short *out, size_t cap
             continue;
         unsigned short code = (unsigned short)specialKeyMap[i].code;
         bool seen = false;
-        for (size_t j = 0; j < count; ++j)
+        for (size_t j = 0; j < count && j < capacity; ++j)
             if (out[j] == code) { seen = true; break; }
-        if (!seen && count < capacity)
-            out[count++] = code;
+        if (!seen) {
+            if (count < capacity)
+                out[count] = code;
+            count++;
+        }
     }
     return count;
 }
@@ -196,6 +219,12 @@ void macVNCInputResetModifiers(void)
        keyboard. */
     unsigned short codes[MACVNC_MAX_MODIFIER_KEYCODES];
     size_t count = macVNCInputCollectModifierKeycodes(codes, sizeof(codes) / sizeof(codes[0]));
+    if (count > sizeof(codes) / sizeof(codes[0])) {
+        rfbErr("macVNC: %zu modifier keycodes exceed the buffer of %zu; "
+               "some modifiers will stay held down\n",
+               count, sizeof(codes) / sizeof(codes[0]));
+        count = sizeof(codes) / sizeof(codes[0]);
+    }
     for (size_t i = 0; i < count; ++i) {
         CGEventRef keyUp = CGEventCreateKeyboardEvent(eventSource, codes[i], false);
         if (keyUp) {
@@ -315,13 +344,7 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
        its queue and aborts the process; see keyboardRefreshIfLayoutChangedLocked.
        The maps are kept current by the main-thread refresher instead. */
 
-    CGKeyCode keyCode = (CGKeyCode)-1;
-    for (size_t i = 0; i < sizeof(specialKeyMap) / sizeof(specialKeyMap[0]); ++i) {
-        if (specialKeyMap[i].sym == keySym) {
-            keyCode = specialKeyMap[i].code;
-            break;
-        }
-    }
+    CGKeyCode keyCode = specialKeyCodeFor(keySym);
 
     bool isModifier = macVNCUpdateModifier(&keyboardModifierState, keySym, down);
     bool autoReleaseFn = macVNCShouldAutoReleaseFn(&keyboardModifierState, keySym, down);
