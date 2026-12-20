@@ -26,7 +26,9 @@ typedef struct {
     bool controlLeft, controlRight;
     bool metaLeft, metaRight;
     bool altLeft, altRight;
+    bool superLeft, superRight;
     bool level3;
+    bool modeSwitch;
     bool fn;
 } MacVNCKeyboardModifierState;
 
@@ -47,11 +49,21 @@ typedef enum {
 
 /*
  * The modifier (MACVNC_MOD_OPTION or MACVNC_MOD_COMMAND) that `keySym` drives
- * under `mapping`, or 0 when it is neither Meta nor Alt. ISO Level 3 Shift is
- * always Option on a Mac and is deliberately NOT routed through this: it is
- * the third-level key, not half of the Option/Command pair. This is the single
- * source of truth for which keysym means Option; both macVNCModifierMask and
- * MacVNCInput's keycode lookup derive from it.
+ * under `mapping`, or 0 when it is neither Meta, Alt nor Super. ISO Level 3
+ * Shift and Mode_switch are always Option on a Mac and are deliberately NOT
+ * routed through this: they are the third-level keys, not half of the
+ * Option/Command pair. This is the single source of truth for which keysym
+ * means Option; both macVNCModifierMask and MacVNCInput's keycode lookup
+ * derive from it.
+ *
+ * The two conventions this arbitrates between, per the VNC/X11 world rather
+ * than per guesswork:
+ *   STANDARD - Command = Super, Option = Alt. What every desktop viewer sends,
+ *              and what TigerVNC's own macOS viewer targets.
+ *   MOBILE   - what Apple's Screen Sharing server expects instead:
+ *              Command = Alt, Option = Meta.
+ *   Super means Command under BOTH - Apple's scheme never uses it, and
+ *   TigerVNC's macOS viewer sends the right Command key as Super_L.
  */
 uint32_t macVNCModifierForKeySym(uint32_t keySym, MacVNCKeyMapping mapping);
 

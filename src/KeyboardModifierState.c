@@ -24,7 +24,15 @@
 #define XK_META_R 0xffe8U
 #define XK_ALT_L 0xffe9U
 #define XK_ALT_R 0xffeaU
+#define XK_SUPER_L 0xffebU
+#define XK_SUPER_R 0xffecU
 #define XK_ISO_LEVEL3_SHIFT 0xfe03U
+/* Mode_switch is what a macOS TigerVNC viewer sends for the LEFT Option key
+   (its right Option is ISO_Level3_Shift). Same meaning as Level3 on a Mac - a
+   third-level key - but its own state bit, because the two are separate
+   physical keys a viewer may hold at once and one released first must not
+   clear the other. */
+#define XK_MODE_SWITCH 0xff7eU
 
 bool
 macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
@@ -42,6 +50,9 @@ macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
         case XK_ALT_L: state->altLeft = down; return true;
         case XK_ALT_R: state->altRight = down; return true;
         case XK_ISO_LEVEL3_SHIFT: state->level3 = down; return true;
+        case XK_MODE_SWITCH: state->modeSwitch = down; return true;
+        case XK_SUPER_L: state->superLeft = down; return true;
+        case XK_SUPER_R: state->superRight = down; return true;
         case MACVNC_KEYSYM_FN: state->fn = down; return true;
         default: return false;
     }
@@ -67,6 +78,13 @@ macVNCModifierForKeySym(uint32_t keySym, MacVNCKeyMapping mapping)
         case XK_ALT_R:
             return mapping == MACVNC_KEYMAP_STANDARD
                 ? MACVNC_MOD_OPTION : MACVNC_MOD_COMMAND;
+        /* Super is the "Windows/Super" key in the X11 conventions every
+           desktop viewer uses for Command, and TigerVNC on macOS sends the
+           right Command key as Super_L. It means Command under BOTH mapping
+           conventions - Apple's own scheme does not use it at all. */
+        case XK_SUPER_L:
+        case XK_SUPER_R:
+            return MACVNC_MOD_COMMAND;
         default:
             return 0;
     }
@@ -86,7 +104,7 @@ macVNCModifierMask(const MacVNCKeyboardModifierState *state,
         mask |= macVNCModifierForKeySym(XK_META_L, mapping);
     if (state->altLeft || state->altRight)
         mask |= macVNCModifierForKeySym(XK_ALT_L, mapping);
-    if (state->level3) mask |= MACVNC_MOD_OPTION;
+    if (state->level3 || state->modeSwitch) mask |= MACVNC_MOD_OPTION;
     if (state->fn) mask |= MACVNC_MOD_FN;
     return mask;
 }

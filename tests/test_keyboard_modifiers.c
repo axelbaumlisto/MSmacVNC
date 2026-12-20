@@ -37,6 +37,21 @@ int main(void)
     assert(macVNCModifierForKeySym(0xffe7, MACVNC_KEYMAP_STANDARD) == MACVNC_MOD_COMMAND);
     assert(macVNCModifierForKeySym(0xffe9, MACVNC_KEYMAP_STANDARD) == MACVNC_MOD_OPTION);
     assert(macVNCModifierForKeySym(0xffe1, MACVNC_KEYMAP_STANDARD) == 0); /* Shift is not Meta/Alt */
+    /* Super is Command under both conventions - the X11 "Windows" key, and
+       what TigerVNC's macOS viewer sends for the right Command key. */
+    assert(macVNCModifierForKeySym(0xffeb, MACVNC_KEYMAP_STANDARD) == MACVNC_MOD_COMMAND);
+    assert(macVNCModifierForKeySym(0xffec, MACVNC_KEYMAP_MOBILE) == MACVNC_MOD_COMMAND);
+
+    /* Mode_switch (left Option from a macOS TigerVNC viewer) and ISO Level 3
+       (its right Option) both mean Option, and holding one while releasing
+       the other leaves Option held. */
+    assert(macVNCUpdateModifier(&state, 0xff7e, true));
+    assert(macVNCModifierMask(&state, MACVNC_KEYMAP_STANDARD) & MACVNC_MOD_OPTION);
+    assert(macVNCUpdateModifier(&state, 0xfe03, true));
+    assert(macVNCUpdateModifier(&state, 0xff7e, false));
+    assert(macVNCModifierMask(&state, MACVNC_KEYMAP_STANDARD) & MACVNC_MOD_OPTION);
+    assert(macVNCUpdateModifier(&state, 0xfe03, false));
+    assert(!(macVNCModifierMask(&state, MACVNC_KEYMAP_STANDARD) & MACVNC_MOD_OPTION));
 
     /* Name parse fails closed to mobile. */
     assert(macVNCKeyMappingFromName("standard") == MACVNC_KEYMAP_STANDARD);
