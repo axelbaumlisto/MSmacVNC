@@ -48,6 +48,9 @@ extern NSString * const MacVNCKeyKeepDisplayAwake;
 /* OFF by default: a 2x panel costs four times the pixels, hence a doubled
    canvas and doubled traffic. See macVNCDisplayInputsUseBackingPixels(). */
 extern NSString * const MacVNCKeyBackingPixels;
+/* "mobile" or "standard": which physical key the client's Meta/Alt keysyms
+   drive. See MacVNCKeyMapping in KeyboardModifierState.h. */
+extern NSString * const MacVNCKeyKeyboardMapping;
 
 extern NSString * const MacVNCBundleID;
 

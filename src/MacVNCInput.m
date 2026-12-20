@@ -62,6 +62,15 @@ static pthread_mutex_t pointerMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t keyboardMutex = PTHREAD_MUTEX_INITIALIZER;
 static MacVNCPointerState pointerState;
 static MacVNCKeyboardModifierState keyboardModifierState;
+/* Which physical key Meta/Alt drive, adopted from the server config. The
+   default is the mobile convention that has always shipped; a desktop viewer
+   sets it to STANDARD. Read on every key event, never on the main thread. */
+static MacVNCKeyMapping keyboardMapping = MACVNC_KEYMAP_MOBILE;
+
+void macVNCInputSetKeyboardMapping(MacVNCKeyMapping mapping)
+{
+    keyboardMapping = mapping;
+}
 
 /* Injected screen geometry (owned by the server core). */
 static rfbScreenInfoPtr inputScreen;
@@ -165,6 +174,17 @@ static const MacVNCSpecialKey specialKeyMap[] = {
 static CGKeyCode
 specialKeyCodeFor(rfbKeySym sym)
 {
+    /* The Meta/Alt pair's meaning is the one thing the keyboard mapping
+       changes, and macVNCModifierForKeySym is the one place that decides it -
+       so the keycode and the modifier mask below are derived from the same
+       answer and cannot disagree. ISO Level 3 Shift stays in the table: it is
+       the right-Option key, not half of the Meta/Alt pair. */
+    uint32_t modifier = macVNCModifierForKeySym(sym, keyboardMapping);
+    if (modifier == MACVNC_MOD_OPTION)
+        return 58; /* Option */
+    if (modifier == MACVNC_MOD_COMMAND)
+        return 55; /* Command */
+
     for (size_t i = 0; i < sizeof(specialKeyMap) / sizeof(specialKeyMap[0]); ++i)
         if (specialKeyMap[i].sym == sym)
             return specialKeyMap[i].code;
@@ -214,7 +234,7 @@ void macVNCInputSetContext(rfbScreenInfoPtr screen, const MacVNCDisplayLayout *l
 static CGEventFlags
 currentKeyboardFlags(void)
 {
-    uint32_t mask = macVNCModifierMask(&keyboardModifierState);
+    uint32_t mask = macVNCModifierMask(&keyboardModifierState, keyboardMapping);
     CGEventFlags flags = 0;
     if (mask & MACVNC_MOD_SHIFT) flags |= kCGEventFlagMaskShift;
     if (mask & MACVNC_MOD_CONTROL) flags |= kCGEventFlagMaskControl;
@@ -434,7 +454,7 @@ KbdAddEvent(rfbBool down, rfbKeySym keySym, struct _rfbClientRec* cl)
             pthread_mutex_unlock(&keyboardMutex);
             return;
         }
-        bool shift = (macVNCModifierMask(&keyboardModifierState) & MACVNC_MOD_SHIFT) != 0;
+        bool shift = (macVNCModifierMask(&keyboardModifierState, keyboardMapping) & MACVNC_MOD_SHIFT) != 0;
         MacVNCKeyStroke stroke;
         MacVNCKeyPlan plan;
         CGKeyCode mapped = keyCodeForCharacter(unicodeChar, shift, &stroke, &plan);

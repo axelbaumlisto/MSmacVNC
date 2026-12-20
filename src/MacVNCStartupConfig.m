@@ -2,6 +2,7 @@
 
 #include "MacVNCImageProfile.h"
 #include "DisplayLayout.h"
+#include "KeyboardModifierState.h"
 #import "MacVNCDefaultsKeys.h"
 #import "MacVNCListenMode.h"
 #import "MacVNCPassword.h"
@@ -130,6 +131,7 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
     MacVNCEncryptionPolicy _encryptionPolicy;
     BOOL _viewOnly;
     rfbBool _captureBackingPixels;
+    MacVNCKeyMapping _keyboardMapping;
     int _displayNumber;
     BOOL _policyOK;
 }
@@ -198,6 +200,9 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
     _captureBackingPixels = backingPixels.length > 0
         ? (rfbBool)backingPixels.boolValue
         : (rfbBool)[defaults boolForKey:MacVNCKeyBackingPixels];
+
+    _keyboardMapping = macVNCKeyMappingFromName(
+        ([defaults stringForKey:MacVNCKeyKeyboardMapping] ?: @"mobile").UTF8String);
     _displayNumber = (int)[defaults integerForKey:MacVNCKeyDisplay];
     NSString *displayOverride = environment[@"MACVNC_DISPLAY"];
     if (displayOverride.length > 0)
@@ -256,6 +261,7 @@ macVNCResolveImageProfile(NSUserDefaults *defaults,
     config->viewOnly = _viewOnly;
     config->displayNumber = _displayNumber;
     config->captureBackingPixels = _captureBackingPixels;
+    config->keyboardMapping = _keyboardMapping;
     config->listenAddress = _resolvedPolicy.bindAddress;
     config->allowedClients = _resolvedPolicy.allowedClients;
     config->clientAccessMode = _resolvedPolicy.accessMode;

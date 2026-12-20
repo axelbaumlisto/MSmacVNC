@@ -22,6 +22,7 @@ NSString * const MacVNCKeyClamshell = @"closedDisplayMode";
 NSString * const MacVNCKeyKeepDisplayAwake = @"keepDisplayAwake";
 /* 2x panels contribute four times the pixels when on; see DisplayLayout.h. */
 NSString * const MacVNCKeyBackingPixels = @"captureBackingPixels";
+NSString * const MacVNCKeyKeyboardMapping = @"keyboardMapping";
 
 NSString * const MacVNCBundleID = @"net.christianbeier.macVNC";
 
@@ -39,7 +40,8 @@ NSArray<NSString *> *macVNCAllDefaultsKeys(void)
              MacVNCKeyCurtain,
              MacVNCKeyClamshell,
              MacVNCKeyKeepDisplayAwake,
-             MacVNCKeyBackingPixels];
+             MacVNCKeyBackingPixels,
+             MacVNCKeyKeyboardMapping];
 }
 
 void macVNCRegisterDefaults(void)
@@ -70,6 +72,7 @@ void macVNCRegisterDefaults(void)
            screen, so switching it on is a security choice and must be one the
            user made on purpose rather than one we made for them. */
         MacVNCKeyBackingPixels:     @NO,
+        MacVNCKeyKeyboardMapping:   @"mobile",
         MacVNCKeyKeepDisplayAwake:  @NO,
         /* Registered so a fresh install is symmetric with a saved one: the
            loopback entry in allowedClients was put there by US, not typed by the

@@ -1872,6 +1872,7 @@ vncServerStartWithResult(const MacVNCServerConfig *config)
     /* Adopt the immutable configuration into the server's private state. */
     viewOnly = config->viewOnly;
     captureBackingPixels = config->captureBackingPixels;
+    macVNCInputSetKeyboardMapping(config->keyboardMapping);
     displayNumber = config->displayNumber;
     macVNCLayoutRegistryResetPin(); /* fresh run: re-pin from position on first resolve */
     macVNCClientAccessMode = config->clientAccessMode;

@@ -3,6 +3,7 @@
 #include <rfb/rfb.h>
 #include <stdbool.h>
 #include "DisplayLayout.h"
+#include "KeyboardModifierState.h"
 
 /*
  * Keyboard + pointer input injection for the VNC server.
@@ -17,6 +18,9 @@
 /* Create the CGEventSource and build the keyboard layout maps.
  * Returns FALSE on failure (caller should abort startup). */
 rfbBool macVNCInputStart(void);
+
+/* Adopt the keyboard convention (Meta/Alt meaning) for the run. */
+void macVNCInputSetKeyboardMapping(MacVNCKeyMapping mapping);
 
 /* Release the CGEventSource and keyboard maps. Safe to call repeatedly. */
 void macVNCInputShutdown(void);

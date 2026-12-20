@@ -539,7 +539,8 @@ if(BUILD_TESTING)
         src/NetworkCIDR.c
         src/MacVNCImageProfile.c
         src/MacVNCEncryptionPolicy.c
-        src/DisplayLayout.c)
+        src/DisplayLayout.c
+        src/KeyboardModifierState.c)
     target_include_directories(test_startup_config PRIVATE src)
     target_link_libraries(test_startup_config
         LibVNCServer::vncserver

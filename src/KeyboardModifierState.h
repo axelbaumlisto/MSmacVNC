@@ -30,10 +30,41 @@ typedef struct {
     bool fn;
 } MacVNCKeyboardModifierState;
 
+/*
+ * Which physical key the client's Meta and Alt keysyms drive.
+ *
+ * VNC viewers disagree about what Option and Command are called. A desktop
+ * viewer follows the X11 convention - Option is Alt, Command is Meta - while
+ * the mobile viewers macVNC was first used with send the pair the other way
+ * round. The two spellings below are the two conventions; the mask and the
+ * keycode table are both derived from the ONE function below so the choice
+ * cannot be made one way in one place and another way in the other.
+ */
+typedef enum {
+    MACVNC_KEYMAP_MOBILE,   /* Meta→Option, Alt→Command (mobile viewers) */
+    MACVNC_KEYMAP_STANDARD, /* Alt→Option, Meta→Command (desktop/Mac viewers) */
+} MacVNCKeyMapping;
+
+/*
+ * The modifier (MACVNC_MOD_OPTION or MACVNC_MOD_COMMAND) that `keySym` drives
+ * under `mapping`, or 0 when it is neither Meta nor Alt. ISO Level 3 Shift is
+ * always Option on a Mac and is deliberately NOT routed through this: it is
+ * the third-level key, not half of the Option/Command pair. This is the single
+ * source of truth for which keysym means Option; both macVNCModifierMask and
+ * MacVNCInput's keycode lookup derive from it.
+ */
+uint32_t macVNCModifierForKeySym(uint32_t keySym, MacVNCKeyMapping mapping);
+
+/* "standard" selects the desktop/X11 convention, anything else the mobile
+   default. Fail-closed to the default so a typo in the setting cannot leave
+   the keyboard silently inverted. */
+MacVNCKeyMapping macVNCKeyMappingFromName(const char *name);
+
 bool macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
                           uint32_t keySym,
                           bool down);
-uint32_t macVNCModifierMask(const MacVNCKeyboardModifierState *state);
+uint32_t macVNCModifierMask(const MacVNCKeyboardModifierState *state,
+                           MacVNCKeyMapping mapping);
 bool macVNCShouldAutoReleaseFn(const MacVNCKeyboardModifierState *state,
                                uint32_t keySym,
                                bool down);

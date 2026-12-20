@@ -47,16 +47,46 @@ macVNCUpdateModifier(MacVNCKeyboardModifierState *state,
     }
 }
 
+MacVNCKeyMapping
+macVNCKeyMappingFromName(const char *name)
+{
+    if (name && !strcmp(name, "standard"))
+        return MACVNC_KEYMAP_STANDARD;
+    return MACVNC_KEYMAP_MOBILE;
+}
+
 uint32_t
-macVNCModifierMask(const MacVNCKeyboardModifierState *state)
+macVNCModifierForKeySym(uint32_t keySym, MacVNCKeyMapping mapping)
+{
+    switch (keySym) {
+        case XK_META_L:
+        case XK_META_R:
+            return mapping == MACVNC_KEYMAP_STANDARD
+                ? MACVNC_MOD_COMMAND : MACVNC_MOD_OPTION;
+        case XK_ALT_L:
+        case XK_ALT_R:
+            return mapping == MACVNC_KEYMAP_STANDARD
+                ? MACVNC_MOD_OPTION : MACVNC_MOD_COMMAND;
+        default:
+            return 0;
+    }
+}
+
+uint32_t
+macVNCModifierMask(const MacVNCKeyboardModifierState *state,
+                   MacVNCKeyMapping mapping)
 {
     if (!state) return 0;
     uint32_t mask = 0;
     if (state->shiftLeft || state->shiftRight) mask |= MACVNC_MOD_SHIFT;
     if (state->controlLeft || state->controlRight) mask |= MACVNC_MOD_CONTROL;
-    /* Preserve macVNC's existing mobile mapping: Meta→Option, Alt→Command. */
-    if (state->metaLeft || state->metaRight || state->level3) mask |= MACVNC_MOD_OPTION;
-    if (state->altLeft || state->altRight) mask |= MACVNC_MOD_COMMAND;
+    /* Meta and Alt are routed through the one function that decides which of
+       them is Option, so the mask can never disagree with the keycode. */
+    if (state->metaLeft || state->metaRight)
+        mask |= macVNCModifierForKeySym(XK_META_L, mapping);
+    if (state->altLeft || state->altRight)
+        mask |= macVNCModifierForKeySym(XK_ALT_L, mapping);
+    if (state->level3) mask |= MACVNC_MOD_OPTION;
     if (state->fn) mask |= MACVNC_MOD_FN;
     return mask;
 }

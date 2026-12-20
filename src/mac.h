@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "MacVNCEncryptionPolicy.h"
 #include "MacVNCImageProfile.h"
+#include "KeyboardModifierState.h"
 #include "NetworkPolicyResolver.h"
 
 #define MACVNC_LISTEN_ADDRESS_MAX 64
@@ -31,6 +32,8 @@ typedef struct {
        which doubles the canvas and every full frame - see ARCHITECTURE.md.
        OFF gives the picture the point grid always gave. */
     rfbBool captureBackingPixels;
+    /* Which physical key the client's Meta/Alt keysyms drive. */
+    MacVNCKeyMapping keyboardMapping;
     const char *listenAddress;   /* IPv4 bind address; NULL/empty = all. */
     const char *allowedClients;  /* IPv4/CIDR allowlist; meaning per access mode. */
     MacVNCClientAccessMode clientAccessMode;
