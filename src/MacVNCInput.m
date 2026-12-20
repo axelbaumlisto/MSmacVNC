@@ -411,9 +411,38 @@ static CGKeyCode
 keyCodeForCharacter(uint16_t character, bool shiftHeld,
                     MacVNCKeyStroke *strokeOut, MacVNCKeyPlan *planOut)
 {
+    /* Both third-level keys ask for the Option map: ISO Level 3 Shift is what
+       a desktop viewer uses for Option/AltGr, and Mode_switch is what TigerVNC
+       on macOS sends for the LEFT Option key. On that level the client's keysym
+       IS the composed character the level produces - a TigerVNC/macOS viewer
+       sends Option+1 as '¡' (or '!', depending on its own layout), never as
+       the base key '1'.
+
+       So the character is looked up RAW here, and BEFORE the normalisation the
+       base path does: that path turns '!' into "'1' with Shift", which is the
+       right answer for a client sending a shifted character and the wrong one
+       for a client sending an Option character - the Option map does not
+       spell '1' as '!' and the lookup landed on whatever else did (keypad 1,
+       keycode 83), or nowhere at all and fell through to a unicode text event
+       with keycode 0: a character for a text field, and no keycode for an
+       application's keymap to match. */
+    bool level3 = keyboardModifierState.level3 || keyboardModifierState.modeSwitch;
+    if (level3) {
+        CGKeyCode found = lookupKeyCode(shiftHeld ? charShiftAltGrKeyMap
+                                                  : charAltGrKeyMap,
+                                        character);
+        if (found != (CGKeyCode)-1) {
+            MacVNCKeyStroke stroke;
+            stroke.character = character;
+            stroke.shiftFlag = shiftHeld;
+            if (strokeOut) *strokeOut = stroke;
+            if (planOut) *planOut = MACVNC_KEY_PLAN_BASE;
+            return found;
+        }
+    }
+
     MacVNCKeyStroke stroke = macVNCKeyStrokeForWithCase(
         character, shiftHeld, coreFoundationSaysUppercase);
-    bool level3 = keyboardModifierState.level3;
     CGKeyCode found =
         lookupKeyCode(primaryCharKeyMap(level3, stroke.shiftFlag),
                       stroke.character);
