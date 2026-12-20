@@ -27,12 +27,7 @@
 #define XK_SUPER_L 0xffebU
 #define XK_SUPER_R 0xffecU
 #define XK_ISO_LEVEL3_SHIFT 0xfe03U
-/* Mode_switch is what a macOS TigerVNC viewer sends for the LEFT Option key
-   (its right Option is ISO_Level3_Shift). Same meaning as Level3 on a Mac - a
-   third-level key - but its own state bit, because the two are separate
-   physical keys a viewer may hold at once and one released first must not
-   clear the other. */
-#define XK_MODE_SWITCH 0xff7eU
+#define XK_MODE_SWITCH MACVNC_KEYSYM_MODE_SWITCH
 
 bool
 macVNCUpdateModifier(MacVNCKeyboardModifierState *state,

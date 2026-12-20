@@ -184,6 +184,13 @@ specialKeyCodeFor(rfbKeySym sym)
         return 58; /* Option */
     if (modifier == MACVNC_MOD_COMMAND)
         return 55; /* Command */
+    /* The two third-level keys (TigerVNC's macOS viewer sends Mode_switch for
+       the left Option key and ISO Level 3 Shift for the right) carry the Option
+       modifier without being Meta or Alt themselves, so they need their
+       keycodes here: without one the event fell through to the character path
+       and became a keyDown with keycode 0 that no application understands. */
+    if (sym == MACVNC_KEYSYM_MODE_SWITCH)
+        return 58; /* left Option */
 
     for (size_t i = 0; i < sizeof(specialKeyMap) / sizeof(specialKeyMap[0]); ++i)
         if (specialKeyMap[i].sym == sym)

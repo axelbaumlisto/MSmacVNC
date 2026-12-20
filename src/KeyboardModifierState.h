@@ -12,6 +12,12 @@
  * machine that consumes it already lives, so both readers take it from here.
  */
 #define MACVNC_KEYSYM_FN 0x1008ff2bU
+/* Mode_switch is what a macOS TigerVNC viewer sends for the LEFT Option key
+   (its right Option is ISO_Level3_Shift). Same meaning as Level3 on a Mac - a
+   third-level key - but its own state bit, because the two are separate
+   physical keys a viewer may hold at once and one released first must not
+   clear the other. */
+#define MACVNC_KEYSYM_MODE_SWITCH 0xff7eU
 
 enum {
     MACVNC_MOD_SHIFT   = 1u << 0,
